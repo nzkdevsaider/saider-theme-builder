@@ -1,11 +1,12 @@
 import { figmaRgbToHex, hexToFigmaRgb } from "../core/color";
 import type { Fix } from "../core/doctor";
-import { fail } from "../core/errors";
+import { fail, toAppError } from "../core/errors";
 import { collapseOps } from "../core/migrations";
 import { systemCollectionName, themeCollectionName, type CollectionMeta, type Snapshot, type VarSnap, type VarType } from "../core/model";
 import { slugify, type ImportPlan } from "../core/parser";
 import { figmaNameOf, SCHEMA_VERSION, tokenByKey, type TokenDef } from "../core/schema";
 import { getSystem, primitiveVarName, resolveRef, scaleOf, type PrimitiveSystem, type TokenKind } from "../core/systems";
+import type { FixReport } from "./messages";
 
 const META_KEY = "saider";
 const ROOT_SYSTEM_KEY = "saider.system";
@@ -75,12 +76,17 @@ export class Repository {
     return (await this.api.variables.getLocalVariablesAsync()).filter((v) => v.variableCollectionId === col.id);
   }
 
-  private async primitive(kind: TokenKind, ref: string): Promise<Variable> {
+  private async loadPrimitives(): Promise<{ sys: PrimitiveSystem; byName: Map<string, Variable> }> {
     const s = await this.systemCollection();
     if (!s) fail("no-system", {});
-    if (!resolveRef(s.sys, kind, ref)) fail("unknown-ref", { ref, system: s.sys.label });
+    const vars = await this.varsOf(s.col);
+    return { sys: s.sys, byName: new Map(vars.map((v) => [v.name, v])) };
+  }
+
+  private resolvePrimitive(index: { sys: PrimitiveSystem; byName: Map<string, Variable> }, kind: TokenKind, ref: string): Variable {
+    if (!resolveRef(index.sys, kind, ref)) fail("unknown-ref", { ref, system: index.sys.label });
     const name = primitiveVarName(kind, ref);
-    const v = (await this.varsOf(s.col)).find((x) => x.name === name);
+    const v = index.byName.get(name);
     if (!v) fail("missing-primitive", { name });
     return v;
   }
@@ -97,7 +103,7 @@ export class Repository {
     return v;
   }
 
-  async installSystem(systemId: string): Promise<void> {
+  private async installSystemCore(systemId: string): Promise<void> {
     const sys = getSystem(systemId);
     if (!sys) fail("unknown-system", { system: systemId });
     const existing = await this.systemCollection();
@@ -107,6 +113,10 @@ export class Repository {
     writeMeta(col, { kind: "system", system: sys.id, systemVersion: sys.version });
     await this.syncPrimitives(col, sys);
     this.api.root.setPluginData(ROOT_SYSTEM_KEY, sys.id);
+  }
+
+  async installSystem(systemId: string): Promise<void> {
+    await this.installSystemCore(systemId);
     this.api.commitUndo();
   }
 
@@ -131,8 +141,7 @@ export class Repository {
     }
   }
 
-  private async writeToken(col: VariableCollection, def: TokenDef, ref: string, existing?: Variable): Promise<Variable> {
-    const target = await this.primitive(def.kind, ref);
+  private writeTokenWithTarget(col: VariableCollection, def: TokenDef, target: Variable, existing?: Variable): Variable {
     const v = existing ?? this.api.variables.createVariable(def.figmaName, col, typeOf(def.kind));
     v.setValueForMode(col.modes[0].modeId, this.api.variables.createVariableAlias(target));
     v.scopes = [...def.scopes] as VariableScope[];
@@ -141,16 +150,23 @@ export class Repository {
 
   async createTheme(plan: ImportPlan): Promise<string> {
     if (!plan.ok) fail("plan-invalid", {});
-    const s = await this.systemCollection();
-    if (!s) fail("no-system", {});
-    if (s.sys.id !== plan.targetSystem) fail("plan-system-mismatch", { plan: plan.targetSystem, project: s.sys.id });
+    const prims = await this.loadPrimitives();
+    if (prims.sys.id !== plan.targetSystem) fail("plan-system-mismatch", { plan: plan.targetSystem, project: prims.sys.id });
     await this.assertNameFree(plan.name);
+
+    const resolved: { def: TokenDef; target: Variable }[] = [];
+    for (const row of plan.rows) {
+      const def = tokenByKey(row.key);
+      if (!def) fail("unknown-token", { key: row.key });
+      if (!row.ref) fail("plan-invalid", {});
+      resolved.push({ def, target: this.resolvePrimitive(prims, def.kind, row.ref) });
+    }
 
     const hasDefault = (await this.themeCollections()).some((c) => readMeta(c).isDefault);
     const col = this.api.variables.createVariableCollection(themeCollectionName(plan.name));
     col.renameMode(col.modes[0].modeId, plan.name);
-    writeMeta(col, { kind: "theme", theme: plan.name, system: s.sys.id, schemaVersion: SCHEMA_VERSION, isDefault: !hasDefault });
-    for (const row of plan.rows) await this.writeToken(col, tokenByKey(row.key)!, row.ref!);
+    writeMeta(col, { kind: "theme", theme: plan.name, system: prims.sys.id, schemaVersion: SCHEMA_VERSION, isDefault: !hasDefault });
+    for (const { def, target } of resolved) this.writeTokenWithTarget(col, def, target);
     this.api.commitUndo();
     return col.id;
   }
@@ -165,33 +181,47 @@ export class Repository {
 
   async updateTheme(id: string, values: Record<string, string>): Promise<void> {
     const col = await this.editableTheme(id);
-    const vars = await this.varsOf(col);
+    const prims = await this.loadPrimitives();
+    const varsByName = new Map((await this.varsOf(col)).map((v) => [v.name, v]));
+
+    const resolved: { def: TokenDef; target: Variable; existing?: Variable }[] = [];
     for (const [key, ref] of Object.entries(values)) {
       const def = tokenByKey(key);
       if (!def) fail("unknown-token", { key });
-      await this.writeToken(col, def, ref, vars.find((v) => v.name === def.figmaName));
+      resolved.push({ def, target: this.resolvePrimitive(prims, def.kind, ref), existing: varsByName.get(def.figmaName) });
     }
+
+    for (const { def, target, existing } of resolved) this.writeTokenWithTarget(col, def, target, existing);
     this.api.commitUndo();
   }
 
-  async renameTheme(id: string, rawName: string): Promise<void> {
+  private async renameThemeCore(id: string, rawName: string): Promise<void> {
     const name = slugify(rawName);
     if (!name) fail("empty-name", {});
-    const col = await this.collection(id);
+    const col = await this.editableTheme(id);
     await this.assertNameFree(name, id);
     col.name = themeCollectionName(name);
     col.renameMode(col.modes[0].modeId, name);
     writeMeta(col, { ...readMeta(col), theme: name });
+  }
+
+  async renameTheme(id: string, rawName: string): Promise<void> {
+    await this.renameThemeCore(id, rawName);
     this.api.commitUndo();
   }
 
-  async setDefault(id: string): Promise<void> {
+  private async setDefaultCore(id: string): Promise<void> {
+    await this.editableTheme(id);
     for (const c of await this.themeCollections()) writeMeta(c, { ...readMeta(c), isDefault: c.id === id });
+  }
+
+  async setDefault(id: string): Promise<void> {
+    await this.setDefaultCore(id);
     this.api.commitUndo();
   }
 
   async deleteTheme(id: string): Promise<void> {
-    const col = await this.collection(id);
+    const col = await this.editableTheme(id);
     const wasDefault = !!readMeta(col).isDefault;
     col.remove();
     if (wasDefault) {
@@ -201,27 +231,38 @@ export class Repository {
     this.api.commitUndo();
   }
 
-  async applyFix(fix: Fix): Promise<void> {
+  private async applyFixCore(
+    fix: Fix,
+    getPrims: () => Promise<{ sys: PrimitiveSystem; byName: Map<string, Variable> }>,
+    invalidatePrims: () => void,
+  ): Promise<void> {
     switch (fix.type) {
       case "install-system":
-        await this.installSystem(fix.system);
+        await this.installSystemCore(fix.system);
+        invalidatePrims();
         break;
       case "repair-system": {
         const s = await this.systemCollection();
         if (!s) fail("no-system", {});
         await this.syncPrimitives(s.col, s.sys);
+        invalidatePrims();
         break;
       }
       case "set-root-system":
         this.api.root.setPluginData(ROOT_SYSTEM_KEY, fix.system);
         break;
-      case "create-token":
-        await this.writeToken(await this.collection(fix.collectionId), tokenByKey(fix.key)!, fix.ref);
+      case "create-token": {
+        const def = tokenByKey(fix.key);
+        if (!def) fail("unknown-token", { key: fix.key });
+        const target = this.resolvePrimitive(await getPrims(), def.kind, fix.ref);
+        this.writeTokenWithTarget(await this.collection(fix.collectionId), def, target);
         break;
+      }
       case "relink": {
         const v = await this.variable(fix.variableId);
         const col = await this.collection(v.variableCollectionId);
-        v.setValueForMode(col.modes[0].modeId, this.api.variables.createVariableAlias(await this.primitive(fix.kind, fix.ref)));
+        const target = this.resolvePrimitive(await getPrims(), fix.kind, fix.ref);
+        v.setValueForMode(col.modes[0].modeId, this.api.variables.createVariableAlias(target));
         break;
       }
       case "rename-var":
@@ -234,8 +275,12 @@ export class Repository {
         (await this.variable(fix.variableId)).remove();
         break;
       case "recreate-token": {
+        const def = tokenByKey(fix.key);
+        if (!def) fail("unknown-token", { key: fix.key });
+        const target = this.resolvePrimitive(await getPrims(), def.kind, fix.ref);
+        const col = await this.collection(fix.collectionId);
         (await this.variable(fix.variableId)).remove();
-        await this.writeToken(await this.collection(fix.collectionId), tokenByKey(fix.key)!, fix.ref);
+        this.writeTokenWithTarget(col, def, target);
         break;
       }
       case "rename-mode":
@@ -245,25 +290,54 @@ export class Repository {
         (await this.collection(fix.collectionId)).removeMode(fix.modeId);
         break;
       case "rename-theme":
-        await this.renameTheme(fix.collectionId, fix.name);
+        await this.renameThemeCore(fix.collectionId, fix.name);
         break;
       case "adopt-theme": {
+        const name = slugify(fix.name);
+        if (!name) fail("empty-name", {});
         const col = await this.collection(fix.collectionId);
+        await this.assertNameFree(name, fix.collectionId);
         const hasDefault = (await this.themeCollections()).some((c) => readMeta(c).isDefault);
-        writeMeta(col, { kind: "theme", theme: slugify(fix.name), system: fix.system, schemaVersion: SCHEMA_VERSION, isDefault: !hasDefault });
+        writeMeta(col, { kind: "theme", theme: name, system: fix.system, schemaVersion: SCHEMA_VERSION, isDefault: !hasDefault });
         break;
       }
       case "migrate-theme":
-        await this.migrateTheme(fix.collectionId, fix.from);
+        await this.migrateTheme(fix.collectionId, fix.from, getPrims);
         break;
       case "set-default":
-        await this.setDefault(fix.collectionId);
+        await this.setDefaultCore(fix.collectionId);
         break;
     }
+  }
+
+  async applyFix(fix: Fix): Promise<void> {
+    let cached: { sys: PrimitiveSystem; byName: Map<string, Variable> } | null = null;
+    await this.applyFixCore(fix, async () => (cached ??= await this.loadPrimitives()), () => { cached = null; });
     this.api.commitUndo();
   }
 
-  private async migrateTheme(id: string, from: number): Promise<void> {
+  async applyFixes(fixes: Fix[]): Promise<FixReport> {
+    const report: FixReport = { done: 0, failed: [] };
+    let cached: { sys: PrimitiveSystem; byName: Map<string, Variable> } | null = null;
+    const getPrims = async () => (cached ??= await this.loadPrimitives());
+    const invalidate = () => { cached = null; };
+    for (const fix of fixes) {
+      try {
+        await this.applyFixCore(fix, getPrims, invalidate);
+        report.done++;
+      } catch (e) {
+        report.failed.push(toAppError(e));
+      }
+    }
+    if (report.done > 0) this.api.commitUndo();
+    return report;
+  }
+
+  private async migrateTheme(
+    id: string,
+    from: number,
+    getPrims: () => Promise<{ sys: PrimitiveSystem; byName: Map<string, Variable> }>,
+  ): Promise<void> {
     const col = await this.collection(id);
     const find = async (key: string) => (await this.varsOf(col)).find((v) => v.name === figmaNameOf(key));
     for (const op of collapseOps(from)) {
@@ -276,7 +350,8 @@ export class Repository {
         const def = tokenByKey(op.token);
         if (!def) continue;
         if ("ref" in op.default) {
-          await this.writeToken(col, def, op.default.ref);
+          const target = this.resolvePrimitive(await getPrims(), def.kind, op.default.ref);
+          this.writeTokenWithTarget(col, def, target);
         } else {
           const src = await find(op.default.copyFrom);
           const value = src?.valuesByMode[col.modes[0].modeId];

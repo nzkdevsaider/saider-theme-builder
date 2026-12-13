@@ -71,6 +71,57 @@ describe("themes", () => {
     expect(themes[0]).toMatchObject({ collectionId: a, isDefault: true });
     expect(diagnose(await repo.snapshot())).toEqual([]);
   });
+
+  it("validates all tokens before mutating in createTheme and updateTheme (no partial state)", async () => {
+    const id = await repo.createTheme(plan({ name: "ocean", primary: "sky-600" }));
+    await expect(repo.updateTheme(id, { primary: "emerald-600", secondary: "not-a-ref" })).rejects.toMatchObject({
+      detail: { code: "unknown-ref" },
+    });
+    expect(readThemes(await repo.snapshot())[0].values.primary.ref).toBe("sky-600");
+
+    const badPlan = plan({ name: "broken", primary: "sky-600" });
+    badPlan.rows[10] = { ...badPlan.rows[10], ref: "not-a-ref" };
+    await expect(repo.createTheme(badPlan)).rejects.toMatchObject({ detail: { code: "unknown-ref" } });
+    expect(readThemes(await repo.snapshot()).map((t) => t.name)).toEqual(["ocean"]);
+  });
+
+  it("enforces editableTheme guards on renameTheme, deleteTheme, and setDefault", async () => {
+    const foreign = fig.variablesApi.createVariableCollection("Foreign");
+    await expect(repo.renameTheme(foreign.id, "renamed")).rejects.toMatchObject({ detail: { code: "not-managed" } });
+    await expect(repo.deleteTheme(foreign.id)).rejects.toMatchObject({ detail: { code: "not-managed" } });
+    await expect(repo.setDefault(foreign.id)).rejects.toMatchObject({ detail: { code: "not-managed" } });
+
+    const id = await repo.createTheme(plan({ name: "ocean" }));
+    await expect(repo.setDefault("c:does-not-exist")).rejects.toMatchObject({ detail: { code: "collection-gone" } });
+    expect(readThemes(await repo.snapshot())[0].isDefault).toBe(true);
+
+    const col = fig.collections.get(id)!;
+    col.setPluginData("saider", JSON.stringify({ kind: "theme", theme: "ocean", system: "tailwind", schemaVersion: 99, isDefault: true }));
+    await expect(repo.renameTheme(id, "ocean-2")).rejects.toMatchObject({ detail: { code: "theme-newer" } });
+    await expect(repo.deleteTheme(id)).rejects.toMatchObject({ detail: { code: "theme-newer" } });
+  });
+
+  it("batches applyFixes into a single undo commit without double-committing", async () => {
+    const id = await repo.createTheme(plan({ name: "ocean" }));
+    const col = fig.collections.get(id)!;
+    col.renameMode(col.modes[0].modeId, "Mode 1");
+    col.name = "Wrong Name";
+    const issues = diagnose(await repo.snapshot()).filter((i) => i.fix);
+    expect(issues.length).toBeGreaterThanOrEqual(2);
+
+    const before = fig.undoCommits;
+    const report = await repo.applyFixes(issues.map((i) => i.fix!));
+    expect(report).toEqual({ done: issues.length, failed: [] });
+    expect(fig.undoCommits - before).toBe(1);
+  });
+
+  it("caches primitive lookups during createTheme instead of fetching per token", async () => {
+    let fetches = 0;
+    const orig = fig.api.variables.getLocalVariablesAsync;
+    fig.api.variables.getLocalVariablesAsync = async () => { fetches++; return orig(); };
+    await repo.createTheme(plan({ name: "ocean" }));
+    expect(fetches).toBeLessThanOrEqual(2);
+  });
 });
 
 describe("doctor on Figma: fixes converge to a healthy file", () => {
