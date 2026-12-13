@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { themeCollectionName } from "../../core/model";
-import { overrideRow, planImport, previewValues, type ImportRow } from "../../core/parser";
+import { themeCollectionName, type ColorScheme } from "../../core/model";
+import { overrideRow, planImport, previewValues, setPlanScheme, type ImportRow } from "../../core/parser";
 import type { PrimitiveSystem } from "../../core/systems";
 import { errorMessage } from "../../i18n";
 import { notify, send } from "../bridge";
@@ -24,26 +24,48 @@ export function ImportView({ sys, initialText, title, onDone, onCancel }: {
 }) {
   const t = useT();
   const [text, setText] = useState(initialText);
-  const [overrides, setOverrides] = useState<Record<string, string>>({});
+  const [overrides, setOverrides] = useState<Partial<Record<ColorScheme, Record<string, string>>>>({});
+  const [schemeOverride, setSchemeOverride] = useState<ColorScheme | null>(null);
+  const [activeScheme, setActiveScheme] = useState<ColorScheme>("light");
   const [open, setOpen] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => { setOverrides({}); setOpen(null); }, [text]);
+  useEffect(() => {
+    setOverrides({});
+    setSchemeOverride(null);
+    setOpen(null);
+  }, [text]);
 
   const plan = useMemo(() => {
     let p = planImport(text, sys.id);
-    for (const [k, ref] of Object.entries(overrides)) {
-      try { p = overrideRow(p, k, ref); } catch { continue; }
+    if (schemeOverride && p.schemes.length === 1) p = setPlanScheme(p, schemeOverride);
+    for (const scheme of p.schemes) {
+      const map = overrides[scheme];
+      if (!map) continue;
+      for (const [k, ref] of Object.entries(map)) {
+        try { p = overrideRow(p, k, ref, scheme); } catch { continue; }
+      }
     }
     return p;
-  }, [text, overrides, sys]);
+  }, [text, overrides, schemeOverride, sys]);
 
-  const flagged = plan.rows.filter(needsAttention);
-  const rows = showAll ? plan.rows : flagged;
-  const unresolved = plan.rows.filter((r) => r.status === "unresolved").length;
-  const hasPreview = plan.rows.length > 0;
+  useEffect(() => {
+    if (plan.schemes.length && !plan.schemes.includes(activeScheme)) {
+      setActiveScheme(plan.schemes[0]);
+    }
+  }, [plan.schemes, activeScheme]);
+
+  const currentScheme = plan.schemes.includes(activeScheme) ? activeScheme : (plan.schemes[0] ?? "light");
+  const activeRows = plan.modes[currentScheme] ?? plan.rows;
+  const flagged = activeRows.filter(needsAttention);
+  const rows = showAll ? activeRows : flagged;
+  const unresolved = plan.schemes.reduce(
+    (sum, s) => sum + (plan.modes[s] ?? []).filter((r) => r.status === "unresolved").length,
+    0,
+  );
+  const hasPreview = activeRows.length > 0;
 
   const onFile = async (e: Event) => {
     const file = (e.target as HTMLInputElement).files?.[0];
@@ -95,16 +117,35 @@ export function ImportView({ sys, initialText, title, onDone, onCancel }: {
                     <span class="grow">{t.import.reconversion(plan.sourceSystem, sys.label)}</span>
                   </div>
                 )}
-                <p class="label">{t.import.preview} · <b>{plan.name}</b></p>
-                <Preview values={previewValues(plan.rows)} />
+                <div class="toolbar" style={{ marginBottom: "8px" }}>
+                  <p class="label grow" style={{ margin: 0 }}>{t.import.preview} · <b>{plan.name}</b></p>
+                  <div class="segmented" role="group" aria-label={t.modes.schemeLabel}>
+                    {(["light", "dark"] as ColorScheme[]).map((s) => {
+                      if (plan.schemes.length > 1) {
+                        const bad = (plan.modes[s] ?? []).filter((r) => r.status === "unresolved").length;
+                        return (
+                          <button key={s} aria-pressed={currentScheme === s} onClick={() => { setActiveScheme(s); setOpen(null); }}>
+                            {t.modes[s]}{bad ? ` (${bad})` : ""}
+                          </button>
+                        );
+                      }
+                      return (
+                        <button key={s} aria-pressed={currentScheme === s} onClick={() => { setSchemeOverride(s); setActiveScheme(s); }}>
+                          {t.modes[s]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <Preview values={previewValues(activeRows)} />
               </div>
 
               <div class="section">
                 <div class="toolbar" style={{ marginBottom: "6px" }}>
                   <p class="label grow" style={{ margin: 0 }}>
-                    {flagged.length === 0 ? t.import.allLinked : t.import.needAttention(flagged.length, plan.rows.length)}
+                    {flagged.length === 0 ? t.import.allLinked : t.import.needAttention(flagged.length, activeRows.length)}
                   </p>
-                  <button class="ghost" onClick={() => setShowAll(!showAll)}>{showAll ? t.import.showFlagged : t.import.showAll(plan.rows.length)}</button>
+                  <button class="ghost" onClick={() => setShowAll(!showAll)}>{showAll ? t.import.showFlagged : t.import.showAll(activeRows.length)}</button>
                 </div>
                 {plan.unknownKeys.length > 0 && <p class="muted">{t.import.unknownKeys(plan.unknownKeys.join(", "))}</p>}
                 <table class="report">
@@ -125,7 +166,10 @@ export function ImportView({ sys, initialText, title, onDone, onCancel }: {
                       open === r.key && (
                         <tr key={`${r.key}-picker`}>
                           <td colSpan={3}>
-                            <Picker sys={sys} kind={r.kind} value={r.ref} onPick={(ref) => { setOverrides({ ...overrides, [r.key]: ref }); setOpen(null); }} />
+                            <Picker sys={sys} kind={r.kind} value={r.ref} onPick={(ref) => {
+                              setOverrides((cur) => ({ ...cur, [currentScheme]: { ...(cur[currentScheme] ?? {}), [r.key]: ref } }));
+                              setOpen(null);
+                            }} />
                           </td>
                         </tr>
                       ),

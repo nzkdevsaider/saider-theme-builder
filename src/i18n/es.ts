@@ -104,6 +104,18 @@ export const es: Messages = {
     saved: "Cambios guardados",
     jsonCopied: "JSON copiado",
   },
+  modes: {
+    light: "Light",
+    dark: "Dark",
+    schemeLabel: "Esquema de color",
+    addMode: (scheme) => `+ Agregar modo ${scheme}`,
+    autoGenerate: "Generar automáticamente",
+    copyCurrent: "Copiar actual",
+    removeMode: (scheme) => `Quitar ${scheme}`,
+    removeModeWarning: (scheme) => `¿Quitar el modo ${scheme} de este tema? Puedes deshacerlo con Ctrl+Z.`,
+    modeAdded: (scheme) => `Modo ${scheme} agregado`,
+    modeRemoved: (scheme) => `Modo ${scheme} eliminado`,
+  },
   import: {
     importTitle: "Importar tema",
     newTitle: "Nuevo tema",

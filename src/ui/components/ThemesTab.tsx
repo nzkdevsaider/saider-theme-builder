@@ -46,6 +46,7 @@ export function ThemesTab({ themes, sys, issuesByTheme, onOpen, onImport, onNew,
               <div class="name">{th.name}</div>
               <div class="toolbar" style={{ gap: "4px", marginTop: "2px" }}>
                 {th.isDefault && <span class="pill">{t.common.defaultPill}</span>}
+                <span class="pill">{th.schemes.map((s) => t.modes[s]).join(" · ")}</span>
                 {th.readOnly && <span class="pill">{t.themes.readOnlyPill}</span>}
                 {issuesByTheme[th.name] ? <span class="count warning">{issuesByTheme[th.name]}</span> : null}
               </div>

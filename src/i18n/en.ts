@@ -112,6 +112,18 @@ export const en = {
     saved: "Changes saved",
     jsonCopied: "JSON copied",
   },
+  modes: {
+    light: "Light",
+    dark: "Dark",
+    schemeLabel: "Color scheme",
+    addMode: (scheme: string) => `+ Add ${scheme} mode`,
+    autoGenerate: "Auto-generate",
+    copyCurrent: "Copy current",
+    removeMode: (scheme: string) => `Remove ${scheme}`,
+    removeModeWarning: (scheme: string) => `Remove the ${scheme} mode from this theme? You can undo it with Ctrl+Z.`,
+    modeAdded: (scheme: string) => `${scheme} mode added`,
+    modeRemoved: (scheme: string) => `${scheme} mode removed`,
+  },
   import: {
     importTitle: "Import theme",
     newTitle: "New theme",

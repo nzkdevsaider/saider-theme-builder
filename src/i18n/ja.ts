@@ -104,6 +104,18 @@ export const ja: Messages = {
     saved: "変更を保存しました",
     jsonCopied: "JSON をコピーしました",
   },
+  modes: {
+    light: "Light",
+    dark: "Dark",
+    schemeLabel: "カラースキーム",
+    addMode: (scheme) => `+ ${scheme} モードを追加`,
+    autoGenerate: "自動生成",
+    copyCurrent: "現在の値をコピー",
+    removeMode: (scheme) => `${scheme} を削除`,
+    removeModeWarning: (scheme) => `このテーマから ${scheme} モードを削除しますか？Ctrl+Z で元に戻せます。`,
+    modeAdded: (scheme) => `${scheme} モードを追加しました`,
+    modeRemoved: (scheme) => `${scheme} モードを削除しました`,
+  },
   import: {
     importTitle: "テーマをインポート",
     newTitle: "新しいテーマ",

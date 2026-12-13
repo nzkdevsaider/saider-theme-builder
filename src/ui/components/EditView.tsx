@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { generateCounterpart } from "../../core/counterpart";
 import { toSaiderJson } from "../../core/exporter";
+import { oppositeScheme, type ColorScheme } from "../../core/model";
 import { tokenByKey } from "../../core/schema";
 import { resolveRef, type PrimitiveSystem } from "../../core/systems";
-import type { ThemeInfo } from "../../core/themes";
+import type { ThemeInfo, ThemeValue } from "../../core/themes";
 import { errorMessage } from "../../i18n";
 import { copy, download, notify, send } from "../bridge";
 import { TOKEN_GROUPS, duplicateTemplate } from "../helpers";
@@ -10,46 +12,76 @@ import { useT } from "../i18n";
 import { Picker } from "./Picker";
 import { Preview } from "./Preview";
 
+const toRefs = (vals: Record<string, ThemeValue> | undefined): Record<string, string> =>
+  Object.fromEntries(Object.entries(vals ?? {}).map(([k, v]) => [k, v.ref ?? ""]));
+
 export function EditView({ theme, sys, onBack, onDuplicate }: {
   theme: ThemeInfo; sys: PrimitiveSystem; onBack: () => void; onDuplicate: (json: string) => void;
 }) {
   const t = useT();
-  const initial = useMemo(() => Object.fromEntries(Object.entries(theme.values).map(([k, v]) => [k, v.ref ?? ""])), [theme]);
-  const prevInitial = useRef(initial);
-  const [draft, setDraft] = useState<Record<string, string>>(initial);
+  const [activeScheme, setActiveScheme] = useState<ColorScheme>(theme.schemes[0] ?? "light");
+
+  useEffect(() => {
+    if (!theme.schemes.includes(activeScheme)) setActiveScheme(theme.schemes[0] ?? "light");
+  }, [theme.schemes, activeScheme]);
+
+  const initialByScheme = useMemo(() => {
+    const out: Partial<Record<ColorScheme, Record<string, string>>> = {};
+    for (const s of theme.schemes) out[s] = toRefs(theme.modes[s] ?? theme.values);
+    return out;
+  }, [theme]);
+
+  const prevInitial = useRef(initialByScheme);
+  const [drafts, setDrafts] = useState<Partial<Record<ColorScheme, Record<string, string>>>>(initialByScheme);
   const [open, setOpen] = useState<string | null>(null);
   const [name, setName] = useState(theme.name);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [addingMode, setAddingMode] = useState(false);
+  const [confirmRemoveMode, setConfirmRemoveMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    setName(theme.name);
-  }, [theme.name]);
+  useEffect(() => { setName(theme.name); }, [theme.name]);
 
   useEffect(() => {
     const prev = prevInitial.current;
-    prevInitial.current = initial;
-    setDraft((cur) => {
-      const next = { ...cur };
-      for (const [k, v] of Object.entries(initial)) {
-        if (cur[k] === prev[k] || !(k in cur)) next[k] = v;
+    prevInitial.current = initialByScheme;
+    setDrafts((cur) => {
+      const next: Partial<Record<ColorScheme, Record<string, string>>> = { ...cur };
+      for (const s of theme.schemes) {
+        const init = initialByScheme[s] ?? {};
+        const prevMap = prev[s] ?? {};
+        const curMap = cur[s];
+        if (!curMap) {
+          next[s] = init;
+        } else {
+          const merged = { ...curMap };
+          for (const [k, v] of Object.entries(init)) {
+            if (curMap[k] === prevMap[k] || !(k in curMap)) merged[k] = v;
+          }
+          next[s] = merged;
+        }
       }
       return next;
     });
-  }, [initial]);
+  }, [initialByScheme, theme.schemes]);
 
-  const changed = Object.keys(draft).filter((k) => draft[k] && draft[k] !== initial[k]);
+  const currentInitial = initialByScheme[activeScheme] ?? {};
+  const draft = drafts[activeScheme] ?? currentInitial;
+  const setDraft = (next: Record<string, string>) => setDrafts((cur) => ({ ...cur, [activeScheme]: next }));
+  const currentThemeValues = theme.modes[activeScheme] ?? theme.values;
+
+  const changed = Object.keys(draft).filter((k) => draft[k] && draft[k] !== currentInitial[k]);
   const values = useMemo(() => {
     const out: Record<string, string | number> = {};
     for (const [k, ref] of Object.entries(draft)) {
       const def = tokenByKey(k);
       const r = def && ref ? resolveRef(sys, def.kind, ref) : null;
       if (r) out[k] = r.value;
-      else if (theme.values[k]?.value !== undefined) out[k] = theme.values[k].value!;
+      else if (currentThemeValues[k]?.value !== undefined) out[k] = currentThemeValues[k].value!;
     }
     return out;
-  }, [draft, sys, theme]);
+  }, [draft, sys, currentThemeValues]);
 
   const act = async (fn: () => Promise<unknown>, ok?: string) => {
     setBusy(true); setMsg(null);
@@ -58,13 +90,43 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
     finally { setBusy(false); }
   };
 
-  const save = () => act(() => send({ type: "update-theme", id: theme.collectionId, values: Object.fromEntries(changed.map((k) => [k, draft[k]])) }), t.edit.saved);
+  const save = () => act(
+    () => send({ type: "update-theme", id: theme.collectionId, scheme: activeScheme, values: Object.fromEntries(changed.map((k) => [k, draft[k]])) }),
+    t.edit.saved,
+  );
   const rename = () => name.trim() && name !== theme.name && act(() => send({ type: "rename-theme", id: theme.collectionId, name }));
   const remove = () => act(async () => {
     await send({ type: "delete-theme", id: theme.collectionId });
     notify(t.notify.themeDeleted);
     onBack();
   });
+
+  const isDual = theme.schemes.length > 1;
+  const missingScheme = oppositeScheme(activeScheme);
+
+  const addCounterpart = (auto: boolean) => act(async () => {
+    const baseRefs = { ...currentInitial, ...draft };
+    const nextValues = auto ? generateCounterpart(sys, baseRefs, missingScheme) : baseRefs;
+    await send({ type: "add-theme-mode", id: theme.collectionId, scheme: missingScheme, values: nextValues });
+    setAddingMode(false);
+    setActiveScheme(missingScheme);
+  }, t.modes.modeAdded(t.modes[missingScheme]));
+
+  const removeActiveMode = () => act(async () => {
+    const removed = activeScheme;
+    await send({ type: "remove-theme-mode", id: theme.collectionId, scheme: removed });
+    setConfirmRemoveMode(false);
+    setActiveScheme(oppositeScheme(removed));
+  }, t.modes.modeRemoved(t.modes[activeScheme]));
+
+  const switchSingleScheme = (next: ColorScheme) => {
+    if (next === activeScheme || theme.readOnly || busy) return;
+    act(async () => {
+      await send({ type: "set-theme-scheme", id: theme.collectionId, scheme: next });
+      setActiveScheme(next);
+    });
+  };
+
   const json = () => toSaiderJson(theme, sys.id);
 
   return (
@@ -83,6 +145,54 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
       )}
 
       <div class="section">
+        <div class="toolbar" style={{ flexWrap: "wrap", marginBottom: "8px" }}>
+          <div class="segmented" role="group" aria-label={t.modes.schemeLabel}>
+            {(["light", "dark"] as ColorScheme[]).map((s) => {
+              const hasMode = theme.schemes.includes(s);
+              if (isDual) {
+                return (
+                  <button key={s} aria-pressed={activeScheme === s} onClick={() => { setActiveScheme(s); setOpen(null); setConfirmRemoveMode(false); }}>
+                    {t.modes[s]}
+                  </button>
+                );
+              }
+              return (
+                <button key={s} aria-pressed={hasMode} disabled={theme.readOnly || busy} onClick={() => switchSingleScheme(s)}>
+                  {t.modes[s]}
+                </button>
+              );
+            })}
+          </div>
+          <span class="grow" />
+          {!isDual && !theme.readOnly && !addingMode && (
+            <button disabled={busy} onClick={() => setAddingMode(true)}>
+              {t.modes.addMode(t.modes[missingScheme])}
+            </button>
+          )}
+          {isDual && !theme.readOnly && !confirmRemoveMode && (
+            <button class="ghost" disabled={busy} onClick={() => setConfirmRemoveMode(true)}>
+              {t.modes.removeMode(t.modes[activeScheme])}
+            </button>
+          )}
+        </div>
+
+        {addingMode && (
+          <div class="banner warning" style={{ flexWrap: "wrap" }}>
+            <span class="grow">{t.modes.addMode(t.modes[missingScheme])}</span>
+            <button class="primary" disabled={busy} onClick={() => addCounterpart(true)}>{t.modes.autoGenerate}</button>
+            <button disabled={busy} onClick={() => addCounterpart(false)}>{t.modes.copyCurrent}</button>
+            <button class="ghost" disabled={busy} onClick={() => setAddingMode(false)}>{t.common.cancel}</button>
+          </div>
+        )}
+
+        {confirmRemoveMode && (
+          <div class="banner error">
+            <span class="grow">{t.modes.removeModeWarning(t.modes[activeScheme])}</span>
+            <button onClick={() => setConfirmRemoveMode(false)}>{t.common.cancel}</button>
+            <button class="danger" disabled={busy} onClick={removeActiveMode}>{t.edit.delete}</button>
+          </div>
+        )}
+
         <Preview values={values} />
         {msg && <p class="muted" style={{ marginTop: "8px" }}>{msg}</p>}
       </div>
@@ -111,7 +221,7 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
                           {def.kind !== "color" && <span class="faint">{String(values[k])}px</span>}
                         </span>
                       ) : <span class="status unresolved">{t.edit.noPrimitive}</span>}
-                      {ref !== initial[k] && <span class="faint"> · {t.edit.edited}</span>}
+                      {ref !== currentInitial[k] && <span class="faint"> · {t.edit.edited}</span>}
                     </td>
                     <td style={{ textAlign: "right" }}>
                       <button class="ghost" disabled={theme.readOnly} aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}>{t.common.change}</button>
