@@ -34,28 +34,24 @@ const mockRadix: PrimitiveSystem = {
 };
 
 describe("system migration", () => {
-  it("plans and migrates a dual-mode theme from tailwind to another system in one undo step", async () => {
+  it("plans and migrates a theme from tailwind to another system in one undo step", async () => {
     const fig = new FakeFigma();
-    fig.maxModes = 4;
     const repo = new Repository(fig.api);
     await repo.installSystem("tailwind");
 
-    const dualPlan = planImport({
+    const themeId = await repo.createTheme(planImport({
       name: "ocean",
-      modes: {
-        light: { "base-100": "white", primary: "blue-600", "radius-box": "lg" },
-        dark: { "base-100": "slate-950", primary: "sky-400", "radius-box": "lg" },
-      },
-    }, "tailwind");
-    const themeId = await repo.createTheme(dualPlan);
+      "color-scheme": "light",
+      "base-100": "white",
+      primary: "blue-600",
+      "radius-box": "lg",
+    }, "tailwind"));
 
     const preview = planSystemMigration(await repo.snapshot(), mockRadix);
     expect(preview.fromSystem).toBe("tailwind");
     expect(preview.toSystem).toBe("radix");
-    expect(preview.themes[0].modes.light?.primary.ref).toBe("blue-9");
-    expect(preview.themes[0].modes.dark?.["base-100"].ref).toBe("slate-12");
-    expect(preview.themes[0].modes.dark?.primary.ref).toBe("blue-10");
-    expect(preview.themes[0].modes.light?.["radius-box"].ref).toBe("r-2");
+    expect(preview.themes[0].tokens.primary.ref).toBe("blue-9");
+    expect(preview.themes[0].tokens["radius-box"].ref).toBe("r-2");
 
     const undoBefore = fig.undoCommits;
     await repo.migrateSystem("radix", mockRadix);
@@ -70,11 +66,7 @@ describe("system migration", () => {
     const themeCol = snap.collections.find((c) => c.id === themeId)!;
     expect(themeCol.meta.system).toBe("radix");
     const primaryVar = Object.values(snap.variables).find((v) => v.collectionId === themeId && v.name === "color/primary")!;
-    const lightTarget = primaryVar.valuesByMode![themeCol.meta.modes!.light!];
-    const darkTarget = primaryVar.valuesByMode![themeCol.meta.modes!.dark!];
-    expect(lightTarget.kind).toBe("alias");
-    expect(darkTarget.kind).toBe("alias");
-    if (lightTarget.kind === "alias") expect(snap.variables[lightTarget.targetId].name).toBe("color/blue/9");
-    if (darkTarget.kind === "alias") expect(snap.variables[darkTarget.targetId].name).toBe("color/blue/10");
+    expect(primaryVar.value.kind).toBe("alias");
+    if (primaryVar.value.kind === "alias") expect(snap.variables[primaryVar.value.targetId].name).toBe("color/blue/9");
   });
 });

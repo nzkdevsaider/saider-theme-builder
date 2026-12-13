@@ -124,61 +124,18 @@ describe("themes", () => {
     expect(fetches).toBeLessThanOrEqual(2);
   });
 
-  it("supports dual-mode createTheme, per-mode updateTheme, addThemeMode, removeThemeMode, and setThemeScheme", async () => {
-    fig.maxModes = 4;
-    const dualPlan = plan({
-      name: "ocean",
-      modes: {
-        light: { "base-100": "white", primary: "sky-700" },
-        dark: { "base-100": "slate-950", "base-200": "slate-900", "base-content": "slate-100", primary: "sky-400", "primary-content": "sky-950" },
-      },
-    });
-    const id = await repo.createTheme(dualPlan);
+  it("supports explicit Light/Dark scheme on createTheme and setThemeScheme", async () => {
+    const id = await repo.createTheme(plan({ name: "ocean", "color-scheme": "light", primary: "sky-700" }));
     let [t] = readThemes(await repo.snapshot());
-    expect(t.schemes).toEqual(["light", "dark"]);
-    expect(t.modes.light?.primary.ref).toBe("sky-700");
-    expect(t.modes.dark?.primary.ref).toBe("sky-400");
+    expect(t.scheme).toBe("light");
+    expect(fig.collections.get(id)!.modes[0].name).toBe("Light");
     expect(diagnose(await repo.snapshot())).toEqual([]);
-
-    await repo.updateTheme(id, { primary: "indigo-400" }, "dark");
-    [t] = readThemes(await repo.snapshot());
-    expect(t.modes.light?.primary.ref).toBe("sky-700");
-    expect(t.modes.dark?.primary.ref).toBe("indigo-400");
-
-    await repo.removeThemeMode(id, "dark");
-    [t] = readThemes(await repo.snapshot());
-    expect(t.schemes).toEqual(["light"]);
-    await expect(repo.removeThemeMode(id, "light")).rejects.toMatchObject({ detail: { code: "last-mode" } });
 
     await repo.setThemeScheme(id, "dark");
     [t] = readThemes(await repo.snapshot());
-    expect(t.schemes).toEqual(["dark"]);
+    expect(t.scheme).toBe("dark");
     expect(fig.collections.get(id)!.modes[0].name).toBe("Dark");
-
-    await repo.addThemeMode(id, "light", { "base-100": "white", primary: "blue-600", secondary: "" });
-    [t] = readThemes(await repo.snapshot());
-    expect(t.schemes).toEqual(["light", "dark"]);
-    expect(t.modes.light?.primary.ref).toBe("blue-600");
-    expect(t.modes.light?.secondary.ref).toBe("violet-600");
-  });
-
-  it("rolls back dual-mode createTheme and rejects addThemeMode with mode-limit on Starter plan (maxModes = 1)", async () => {
-    fig.maxModes = 1;
-    const dualPlan = plan({
-      name: "ocean",
-      modes: {
-        light: { "base-100": "white", primary: "sky-600" },
-        dark: { "base-100": "slate-950", primary: "sky-400" },
-      },
-    });
-    await expect(repo.createTheme(dualPlan)).rejects.toMatchObject({ detail: { code: "mode-limit" } });
-    expect(readThemes(await repo.snapshot())).toEqual([]);
-
-    const singleId = await repo.createTheme(plan({ name: "solo" }));
-    await expect(repo.addThemeMode(singleId, "dark", { "base-100": "slate-950" })).rejects.toMatchObject({
-      detail: { code: "mode-limit" },
-    });
-    expect(readThemes(await repo.snapshot())[0].schemes).toEqual(["light"]);
+    expect(diagnose(await repo.snapshot())).toEqual([]);
   });
 
   it("persists hybrid custom tokens, fonts, and DaisyUI v5 metadata losslessly and updates them via updateThemeMeta", async () => {
@@ -201,6 +158,7 @@ describe("themes", () => {
     let [t] = readThemes(snap);
     expect(t).toMatchObject({
       name: "ukiyo",
+      scheme: "light",
       prefersDark: true,
       depth: 1,
       noise: 1,
@@ -230,26 +188,6 @@ describe("themes", () => {
     expect(t.prefersDark).toBe(false);
     expect(t.depth).toBe(0);
     expect(t.fonts).toEqual({ "font-display": "Plus Jakarta Sans", "font-mono": "JetBrains Mono" });
-  });
-
-  it("isolates custom raw values per mode in dual-mode themes", async () => {
-    fig.maxModes = 4;
-    await repo.createTheme(plan({
-      name: "split",
-      modes: {
-        light: { "base-100": "white", primary: "oklch(0.45 0.18 260)" },
-        dark: { "base-100": "slate-950", "base-200": "slate-900", "base-content": "slate-100", primary: "sky-400", "primary-content": "sky-950" },
-      },
-    }));
-    const snap = await repo.snapshot();
-    expect(diagnose(snap)).toEqual([]);
-    const [t] = readThemes(snap);
-    expect(t.modes.light?.primary.raw).toBe("oklch(0.45 0.18 260)");
-    expect(t.modes.dark?.primary.raw).toBeUndefined();
-    expect(t.modes.dark?.primary.ref).toBe("sky-400");
-    const json = JSON.parse(toSaiderJson(t, "tailwind"));
-    expect(json.modes.light.primary).toBe("oklch(0.45 0.18 260)");
-    expect(json.modes.dark.primary).toBe("sky-400");
   });
 });
 

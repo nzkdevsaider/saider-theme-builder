@@ -47,10 +47,6 @@ const errors: ErrorMessages = {
   "theme-newer": () => "This theme uses a newer format than the plugin. Update the plugin to edit it.",
   "unknown-token": ({ key }) => `Unknown token: ${key}.`,
   "empty-name": () => "The name cannot be empty.",
-  "mode-limit": () => "This Figma plan only allows 1 mode per collection. Upgrade your plan to add both Light and Dark modes.",
-  "mode-exists": ({ scheme }) => `This theme already has a ${scheme} mode.`,
-  "mode-missing": ({ scheme }) => `This theme does not have a ${scheme} mode.`,
-  "last-mode": () => "A theme must keep at least one mode.",
   unexpected: ({ message }) => `Something went wrong: ${message}`,
 };
 
@@ -131,14 +127,6 @@ export const en = {
     light: "Light",
     dark: "Dark",
     schemeLabel: "Color scheme",
-    addMode: (scheme: string) => `+ Add ${scheme} mode`,
-    autoGenerate: "Auto-generate",
-    copyCurrent: "Copy current",
-    keepAsIs: "No, keep it as is",
-    removeMode: (scheme: string) => `Remove ${scheme}`,
-    removeModeWarning: (scheme: string) => `Remove the ${scheme} mode from this theme? You can undo it with Ctrl+Z.`,
-    modeAdded: (scheme: string) => `${scheme} mode added`,
-    modeRemoved: (scheme: string) => `${scheme} mode removed`,
   },
   import: {
     importTitle: "Import theme",

@@ -34,7 +34,7 @@ export async function dispatchCommand(host: DispatchHost, command: Command): Pro
     case "create-theme":
       return host.repo.createTheme(command.plan);
     case "update-theme":
-      return host.repo.updateTheme(command.id, command.values, command.scheme);
+      return host.repo.updateTheme(command.id, command.values);
     case "update-theme-meta":
       return host.repo.updateThemeMeta(command.id, {
         prefersDark: command.prefersDark,
@@ -42,10 +42,6 @@ export async function dispatchCommand(host: DispatchHost, command: Command): Pro
         noise: command.noise,
         fonts: command.fonts,
       });
-    case "add-theme-mode":
-      return host.repo.addThemeMode(command.id, command.scheme, command.values);
-    case "remove-theme-mode":
-      return host.repo.removeThemeMode(command.id, command.scheme);
     case "set-theme-scheme":
       return host.repo.setThemeScheme(command.id, command.scheme);
     case "rename-theme":

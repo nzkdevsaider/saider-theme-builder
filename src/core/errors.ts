@@ -19,10 +19,6 @@ export interface ErrorParams {
   "theme-newer": Record<string, never>;
   "unknown-token": { key: string };
   "empty-name": Record<string, never>;
-  "mode-limit": Record<string, never>;
-  "mode-exists": { scheme: string };
-  "mode-missing": { scheme: string };
-  "last-mode": Record<string, never>;
   unexpected: { message: string };
 }
 

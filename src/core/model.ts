@@ -1,6 +1,5 @@
 export type ColorScheme = "light" | "dark";
 export const modeLabel = (scheme: ColorScheme) => (scheme === "dark" ? "Dark" : "Light");
-export const oppositeScheme = (scheme: ColorScheme): ColorScheme => (scheme === "dark" ? "light" : "dark");
 
 export type VarType = "COLOR" | "FLOAT" | "STRING" | "BOOLEAN";
 
@@ -16,9 +15,7 @@ export interface VarSnap {
   type: VarType;
   scopes: string[];
   value: VarValue;
-  valuesByMode?: Record<string, VarValue>;
   rawValue?: string;
-  rawByMode?: Record<string, string>;
 }
 
 export interface CollectionMeta {
@@ -28,7 +25,7 @@ export interface CollectionMeta {
   theme?: string;
   schemaVersion?: number;
   isDefault?: boolean;
-  modes?: Partial<Record<ColorScheme, string>>;
+  colorScheme?: ColorScheme;
   prefersDark?: boolean;
   depth?: 0 | 1;
   noise?: 0 | 1;

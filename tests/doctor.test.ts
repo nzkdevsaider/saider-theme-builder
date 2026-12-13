@@ -131,21 +131,6 @@ describe("doctor · theme collection", () => {
     s.collections[1].modes[0].name = "Mode 1";
     expect(diagnose(s)[0]).toMatchObject({ rule: "mode-name", fix: { type: "rename-mode", name: "Light" } });
   });
-  it("dual-mode collection (Light + Dark) is healthy and checks per-mode issues", () => {
-    const s = healthySnapshot();
-    const c = s.collections[1];
-    c.modes.push({ modeId: "m:ocean:dark", name: "Dark" });
-    c.meta.modes = { light: "m:ocean", dark: "m:ocean:dark" };
-    for (const id of c.variableIds) {
-      const v = s.variables[id];
-      v.valuesByMode = { "m:ocean": v.value, "m:ocean:dark": v.value };
-    }
-    expect(diagnose(s)).toEqual([]);
-
-    // Break an alias only in dark mode
-    themeVar(s, "ocean", "primary").valuesByMode!["m:ocean:dark"] = { kind: "alias", targetId: "p:gone" };
-    expect(diagnose(s)[0]).toMatchObject({ rule: "broken-alias", fix: { type: "relink", modeId: "m:ocean:dark" } });
-  });
   it("outdated Schema → migrate, skipping token checks until migrated", () => {
     const s = healthySnapshot();
     s.collections[1].meta.schemaVersion = 0;

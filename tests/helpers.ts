@@ -24,7 +24,7 @@ export function healthySnapshot(themes: string[] = ["ocean"]): Snapshot {
     const modeId = `m:${t}`;
     const c: CollectionSnap = {
       id: `c:${t}`, name: `Theme / ${t}`, modes: [{ modeId, name: "Light" }],
-      meta: { kind: "theme", theme: t, system: "tailwind", schemaVersion: SCHEMA_VERSION, isDefault: i === 0, modes: { light: modeId } }, variableIds: [],
+      meta: { kind: "theme", theme: t, system: "tailwind", schemaVersion: SCHEMA_VERSION, isDefault: i === 0, colorScheme: "light" }, variableIds: [],
     };
     for (const def of SCHEMA.tokens) {
       const ref = defaultRef(sys, def).ref;

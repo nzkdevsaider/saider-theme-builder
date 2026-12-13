@@ -41,7 +41,7 @@ describe("planImport · validation", () => {
     }, "tailwind");
     expect(p.ok).toBe(true);
     expect(p.unknownKeys).toEqual(["foo"]);
-    expect(p.schemes).toEqual(["dark"]);
+    expect(p.scheme).toBe("dark");
     expect(p.prefersDark).toBe(true);
     expect(p.depth).toBe(1);
     expect(p.noise).toBe(1);
@@ -53,34 +53,9 @@ describe("planImport · validation", () => {
   });
   it("infers color-scheme from base-100 when omitted and supports setPlanScheme", () => {
     const darkInferred = planImport({ name: "night", "base-100": "slate-950" }, "tailwind");
-    expect(darkInferred.schemes).toEqual(["dark"]);
+    expect(darkInferred.scheme).toBe("dark");
     const toggled = setPlanScheme(darkInferred, "light");
-    expect(toggled.schemes).toEqual(["light"]);
-    expect(toggled.modes.light).toBeDefined();
-    expect(toggled.modes.dark).toBeUndefined();
-  });
-  it("parses dual-mode JSON with modes.light and modes.dark and overrides per mode", () => {
-    const p = planImport({
-      $saider: 1,
-      name: "ocean",
-      system: "tailwind",
-      modes: {
-        light: { "base-100": "white", primary: "sky-600" },
-        dark: { "base-100": "slate-950", primary: "nope-1" },
-      },
-    }, "tailwind");
-    expect(p.schemes).toEqual(["light", "dark"]);
-    expect(p.ok).toBe(false);
-    expect(p.modes.light?.find((r) => r.key === "primary")?.ref).toBe("sky-600");
-    expect(p.modes.dark?.find((r) => r.key === "primary")?.status).toBe("unresolved");
-
-    const fixed = overrideRow(p, "primary", "sky-400", "dark");
-    expect(fixed.ok).toBe(true);
-    expect(fixed.modes.dark?.find((r) => r.key === "primary")).toMatchObject({ status: "manual", ref: "sky-400" });
-  });
-  it("rejects invalid modes object", () => {
-    expect(planImport({ name: "x", modes: {} }, "tailwind").ok).toBe(false);
-    expect(planImport({ name: "x", modes: { sepia: {} } }, "tailwind").ok).toBe(false);
+    expect(toggled.scheme).toBe("light");
   });
 });
 

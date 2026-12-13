@@ -64,13 +64,6 @@ describe("exporter", () => {
         primary: { value: "#0284c7", raw: "oklch(58.8% 0.158 241.966)" },
         "radius-box": { value: 9.6, raw: "0.6rem" },
       },
-      modes: {
-        light: {
-          ...theme.values,
-          primary: { value: "#0284c7", raw: "oklch(58.8% 0.158 241.966)" },
-          "radius-box": { value: 9.6, raw: "0.6rem" },
-        },
-      },
     };
     const json = JSON.parse(toSaiderJson(hybrid, "tailwind"));
     expect(json["prefers-dark"]).toBe(true);
@@ -87,25 +80,5 @@ describe("exporter", () => {
     expect(css).toContain("--noise: 1;");
     expect(css).toContain("--font-display: Plus Jakarta Sans;");
     expect(css).toContain("@media (prefers-color-scheme: dark)");
-  });
-  it("dual-mode theme: exports modes.light/dark JSON and [data-mode=\"dark\"] CSS", () => {
-    const dual = {
-      ...theme,
-      schemes: ["light", "dark"] as ("light" | "dark")[],
-      modes: {
-        light: theme.values,
-        dark: { ...theme.values, "base-100": { ref: "slate-950", value: "#020617" }, primary: { ref: "sky-400", value: "#38bdf8" } },
-      },
-    };
-    const json = JSON.parse(toSaiderJson(dual, "tailwind"));
-    expect(json.modes.light.primary).toBe("blue-600");
-    expect(json.modes.dark.primary).toBe("sky-400");
-    expect(json.modes.dark["base-100"]).toBe("slate-950");
-
-    const css = toCss([dual]);
-    expect(css).toContain(":root,\n[data-theme=\"ocean\"]");
-    expect(css).toContain(':root[data-mode="dark"],\n[data-theme="ocean"][data-mode="dark"]');
-    expect(css).toContain("color-scheme: dark;");
-    expect(css).toContain("--color-base-100: #020617;");
   });
 });

@@ -33,9 +33,8 @@ export function ImportView({ sys, initialText, title, onDone, onCancel }: {
 }) {
   const t = useT();
   const [text, setText] = useState(initialText);
-  const [overrides, setOverrides] = useState<Partial<Record<ColorScheme, Record<string, string>>>>({});
+  const [overrides, setOverrides] = useState<Record<string, string>>({});
   const [schemeOverride, setSchemeOverride] = useState<ColorScheme | null>(null);
-  const [activeScheme, setActiveScheme] = useState<ColorScheme>("light");
   const [open, setOpen] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -49,32 +48,17 @@ export function ImportView({ sys, initialText, title, onDone, onCancel }: {
 
   const plan = useMemo(() => {
     let p = planImport(text, sys.id);
-    if (schemeOverride && p.schemes.length === 1) p = setPlanScheme(p, schemeOverride);
-    for (const scheme of p.schemes) {
-      const map = overrides[scheme];
-      if (!map) continue;
-      for (const [k, ref] of Object.entries(map)) {
-        try { p = overrideRow(p, k, ref, scheme); } catch { continue; }
-      }
+    if (schemeOverride) p = setPlanScheme(p, schemeOverride);
+    for (const [k, ref] of Object.entries(overrides)) {
+      try { p = overrideRow(p, k, ref); } catch { continue; }
     }
     return p;
   }, [text, overrides, schemeOverride, sys]);
 
-  useEffect(() => {
-    if (plan.schemes.length && !plan.schemes.includes(activeScheme)) {
-      setActiveScheme(plan.schemes[0]);
-    }
-  }, [plan.schemes, activeScheme]);
-
-  const currentScheme = plan.schemes.includes(activeScheme) ? activeScheme : (plan.schemes[0] ?? "light");
-  const activeRows = plan.modes[currentScheme] ?? plan.rows;
-  const flagged = activeRows.filter(needsAttention);
-  const rows = showAll ? activeRows : flagged;
-  const unresolved = plan.schemes.reduce(
-    (sum, s) => sum + (plan.modes[s] ?? []).filter((r) => r.status === "unresolved").length,
-    0,
-  );
-  const hasPreview = activeRows.length > 0;
+  const flagged = plan.rows.filter(needsAttention);
+  const rows = showAll ? plan.rows : flagged;
+  const unresolved = plan.rows.filter((r) => r.status === "unresolved").length;
+  const hasPreview = plan.rows.length > 0;
 
   const onFile = async (e: Event) => {
     const file = (e.target as HTMLInputElement).files?.[0];
@@ -128,31 +112,16 @@ export function ImportView({ sys, initialText, title, onDone, onCancel }: {
                 )}
                 <div class="toolbar" style={{ marginBottom: "8px" }}>
                   <p class="label grow" style={{ margin: 0 }}>{t.import.preview} · <b>{plan.name}</b></p>
+                  <span class="muted" style={{ fontSize: "10px" }}>{t.modes.schemeLabel}</span>
                   <div class="segmented" role="group" aria-label={t.modes.schemeLabel}>
-                    {(["light", "dark"] as ColorScheme[]).map((s) => {
-                      if (plan.schemes.length > 1) {
-                        const bad = (plan.modes[s] ?? []).filter((r) => r.status === "unresolved").length;
-                        return (
-                          <button key={s} aria-pressed={currentScheme === s} onClick={() => { setActiveScheme(s); setOpen(null); }}>
-                            {t.modes[s]}{bad ? ` (${bad})` : ""}
-                          </button>
-                        );
-                      }
-                      return (
-                        <button key={s} aria-pressed={currentScheme === s} onClick={() => {
-                          if (s !== currentScheme) {
-                            setOverrides((cur) => (cur[currentScheme] ? { [s]: cur[currentScheme] } : {}));
-                          }
-                          setSchemeOverride(s);
-                          setActiveScheme(s);
-                        }}>
-                          {t.modes[s]}
-                        </button>
-                      );
-                    })}
+                    {(["light", "dark"] as ColorScheme[]).map((s) => (
+                      <button key={s} aria-pressed={plan.scheme === s} onClick={() => setSchemeOverride(s)}>
+                        {t.modes[s]}
+                      </button>
+                    ))}
                   </div>
                 </div>
-                <Preview values={previewValues(activeRows)} depth={plan.depth} noise={plan.noise} fonts={plan.fonts} />
+                <Preview values={previewValues(plan.rows)} depth={plan.depth} noise={plan.noise} fonts={plan.fonts} />
                 {(plan.prefersDark || plan.depth === 1 || plan.noise === 1 || Object.keys(plan.fonts).length > 0) && (
                   <div class="toolbar" style={{ flexWrap: "wrap", gap: "4px", marginTop: "8px" }}>
                     {plan.prefersDark && <span class="pill">prefers-dark</span>}
@@ -166,9 +135,9 @@ export function ImportView({ sys, initialText, title, onDone, onCancel }: {
               <div class="section">
                 <div class="toolbar" style={{ marginBottom: "6px" }}>
                   <p class="label grow" style={{ margin: 0 }}>
-                    {flagged.length === 0 ? t.import.allLinked : t.import.needAttention(flagged.length, activeRows.length)}
+                    {flagged.length === 0 ? t.import.allLinked : t.import.needAttention(flagged.length, plan.rows.length)}
                   </p>
-                  <button class="ghost" onClick={() => setShowAll(!showAll)}>{showAll ? t.import.showFlagged : t.import.showAll(activeRows.length)}</button>
+                  <button class="ghost" onClick={() => setShowAll(!showAll)}>{showAll ? t.import.showFlagged : t.import.showAll(plan.rows.length)}</button>
                 </div>
                 {plan.unknownKeys.length > 0 && <p class="muted">{t.import.unknownKeys(plan.unknownKeys.join(", "))}</p>}
                 <table class="report">
@@ -177,7 +146,7 @@ export function ImportView({ sys, initialText, title, onDone, onCancel }: {
                       <tr key={r.key}>
                         <td class="key">{r.key}</td>
                         <td>
-                          {r.input !== undefined && r.status !== "ref" && <span class="faint">{String(r.input)} → </span>}
+                          {r.input !== undefined && r.status !== "ref" && r.status !== "custom" && <span class="faint">{String(r.input)} → </span>}
                           <Value row={r} sys={sys} />
                           {r.delta !== undefined && r.delta > 0 && <span class="faint"> Δ{r.delta}</span>}
                         </td>
@@ -190,7 +159,7 @@ export function ImportView({ sys, initialText, title, onDone, onCancel }: {
                         <tr key={`${r.key}-picker`}>
                           <td colSpan={3}>
                             <Picker sys={sys} kind={r.kind} value={r.ref} onPick={(ref) => {
-                              setOverrides((cur) => ({ ...cur, [currentScheme]: { ...(cur[currentScheme] ?? {}), [r.key]: ref } }));
+                              setOverrides((cur) => ({ ...cur, [r.key]: ref }));
                               setOpen(null);
                             }} />
                           </td>
