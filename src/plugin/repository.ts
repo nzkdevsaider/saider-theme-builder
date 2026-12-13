@@ -280,7 +280,7 @@ export class Repository {
     const varsByName = new Map((await this.varsOf(col)).map((v) => [v.name, v]));
     const resolved: { def: TokenDef; target: Variable; existing?: Variable }[] = [];
     for (const def of SCHEMA.tokens) {
-      const ref = values[def.key] ?? resolveRef(prims.sys, def.kind, def.default)!.ref;
+      const ref = values[def.key] || resolveRef(prims.sys, def.kind, def.default)!.ref;
       resolved.push({ def, target: this.resolvePrimitive(prims, def.kind, ref), existing: varsByName.get(def.figmaName) });
     }
 

@@ -47,7 +47,7 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
     const prev = prevInitial.current;
     prevInitial.current = initialByScheme;
     setDrafts((cur) => {
-      const next: Partial<Record<ColorScheme, Record<string, string>>> = { ...cur };
+      const next: Partial<Record<ColorScheme, Record<string, string>>> = {};
       for (const s of theme.schemes) {
         const init = initialByScheme[s] ?? {};
         const prevMap = prev[s] ?? {};

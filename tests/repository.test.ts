@@ -154,10 +154,11 @@ describe("themes", () => {
     expect(t.schemes).toEqual(["dark"]);
     expect(fig.collections.get(id)!.modes[0].name).toBe("Dark");
 
-    await repo.addThemeMode(id, "light", { "base-100": "white", primary: "blue-600" });
+    await repo.addThemeMode(id, "light", { "base-100": "white", primary: "blue-600", secondary: "" });
     [t] = readThemes(await repo.snapshot());
     expect(t.schemes).toEqual(["light", "dark"]);
     expect(t.modes.light?.primary.ref).toBe("blue-600");
+    expect(t.modes.light?.secondary.ref).toBe("violet-600");
   });
 
   it("rolls back dual-mode createTheme and rejects addThemeMode with mode-limit on Starter plan (maxModes = 1)", async () => {

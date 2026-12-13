@@ -130,7 +130,13 @@ export function ImportView({ sys, initialText, title, onDone, onCancel }: {
                         );
                       }
                       return (
-                        <button key={s} aria-pressed={currentScheme === s} onClick={() => { setSchemeOverride(s); setActiveScheme(s); }}>
+                        <button key={s} aria-pressed={currentScheme === s} onClick={() => {
+                          if (s !== currentScheme) {
+                            setOverrides((cur) => (cur[currentScheme] ? { [s]: cur[currentScheme] } : {}));
+                          }
+                          setSchemeOverride(s);
+                          setActiveScheme(s);
+                        }}>
                           {t.modes[s]}
                         </button>
                       );
