@@ -106,7 +106,7 @@ export const es: Messages = {
     typography: "Tipografía",
     fontPlaceholder: "ej. Plus Jakarta Sans, Inter, JetBrains Mono",
     tips: {
-      options: "Configura prefers-dark (@media prefers-color-scheme: dark), relieve (depth 0/1) y textura (noise 0/1) para CSS y DaisyUI v5.",
+      options: "Configura prefers-dark (@media prefers-color-scheme: dark), relieve (depth 0/1) y textura (noise 0/1) para exportar en CSS.",
       typography: "Familias tipográficas opcionales (font-display, font-sans, font-mono) guardadas como variables FONT_FAMILY en Figma y exportadas en CSS.",
       base: "Fondo principal (base-100), superficies elevadas (base-200/300) y color de texto base (base-content).",
       brand: "Colores de marca (primary, secondary, accent, neutral) junto con sus colores de texto/contenido.",

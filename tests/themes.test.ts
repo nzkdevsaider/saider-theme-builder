@@ -27,7 +27,7 @@ describe("readThemes", () => {
 
 describe("exporter", () => {
   const theme = readThemes(healthySnapshot())[0];
-  it("Saider JSON: references, never hex, in Schema order with explicit DaisyUI v5 metadata", () => {
+  it("Saider JSON: references, never hex, in Schema order with explicit theme metadata", () => {
     const json = JSON.parse(toSaiderJson(theme, "tailwind"));
     expect(json.$saider).toBe(1);
     expect(json.name).toBe("ocean");

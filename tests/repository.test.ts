@@ -138,7 +138,7 @@ describe("themes", () => {
     expect(diagnose(await repo.snapshot())).toEqual([]);
   });
 
-  it("persists hybrid custom tokens, fonts, and DaisyUI v5 metadata losslessly and updates them via updateThemeMeta", async () => {
+  it("persists hybrid custom tokens, fonts, and theme metadata losslessly and updates them via updateThemeMeta", async () => {
     const id = await repo.createTheme(plan({
       name: "ukiyo",
       "color-scheme": "light",

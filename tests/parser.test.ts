@@ -27,7 +27,7 @@ describe("planImport · validation", () => {
       expect(p.errors).toContainEqual({ code: "invalid-schema-version", params: { value: String(bad) } });
     }
   });
-  it("parses DaisyUI v5 metadata (prefers-dark, depth, noise) and typography tokens", () => {
+  it("parses theme metadata (prefers-dark, depth, noise) and typography tokens", () => {
     const p = planImport({
       name: "ukiyo",
       "color-scheme": "dark",

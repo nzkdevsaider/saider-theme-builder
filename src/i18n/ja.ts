@@ -106,7 +106,7 @@ export const ja: Messages = {
     typography: "タイポグラフィ",
     fontPlaceholder: "例: Plus Jakarta Sans, Inter, JetBrains Mono",
     tips: {
-      options: "CSS と DaisyUI v5 向けに prefers-dark、奥行き（depth 0/1）、ノイズ（noise 0/1）を設定します。",
+      options: "CSS 書き出し向けに prefers-dark、奥行き（depth 0/1）、ノイズ（noise 0/1）を設定します。",
       typography: "任意のフォントファミリー（font-display / font-sans / font-mono）を Figma の FONT_FAMILY バリアブルと CSS 変数として保存します。",
       base: "メイン背景（base-100）、サーフェス（base-200/300）、基本テキスト色（base-content）を設定します。",
       brand: "primary・secondary・accent・neutral のブランドカラーと対応するコンテンツ色を設定します。",
