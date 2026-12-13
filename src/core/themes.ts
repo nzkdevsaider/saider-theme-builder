@@ -1,11 +1,12 @@
 import { isDark } from "./color";
 import type { CollectionSnap, ColorScheme, Snapshot, VarSnap, VarValue } from "./model";
-import { SCHEMA, SCHEMA_VERSION } from "./schema";
+import { FONT_TOKENS, SCHEMA, SCHEMA_VERSION, type FontKey } from "./schema";
 import { getSystem, parsePrimitiveVarName, scaleOf, type PrimitiveSystem } from "./systems";
 
 export interface ThemeValue {
   ref?: string;
   value?: string | number;
+  raw?: string;
 }
 
 export interface ThemeInfo {
@@ -17,6 +18,10 @@ export interface ThemeInfo {
   schemes: ColorScheme[];
   modes: Partial<Record<ColorScheme, Record<string, ThemeValue>>>;
   values: Record<string, ThemeValue>;
+  prefersDark: boolean;
+  depth: 0 | 1;
+  noise: 0 | 1;
+  fonts: Partial<Record<FontKey, string>>;
 }
 
 const SCHEME_ORDER: ColorScheme[] = ["light", "dark"];
@@ -24,6 +29,11 @@ const SCHEME_ORDER: ColorScheme[] = ["light", "dark"];
 export function varValueForMode(v: VarSnap, modeId?: string): VarValue {
   if (modeId && v.valuesByMode && modeId in v.valuesByMode) return v.valuesByMode[modeId];
   return v.value;
+}
+
+export function varRawForMode(v: VarSnap, modeId?: string): string | undefined {
+  if (modeId && v.rawByMode && modeId in v.rawByMode) return v.rawByMode[modeId];
+  return v.rawValue;
 }
 
 function readModeValues(
@@ -38,15 +48,29 @@ function readModeValues(
     const v = vars.find((x) => x.name === def.figmaName);
     if (!v) continue;
     const val = varValueForMode(v, modeId);
+    const raw = varRawForMode(v, modeId);
     if (val.kind === "literal" && typeof val.value !== "boolean") {
-      values[def.key] = { value: val.value };
+      values[def.key] = raw ? { value: val.value, raw } : { value: val.value };
     } else if (val.kind === "alias" && inSystem.has(val.targetId)) {
       const target = s.variables[val.targetId];
       const p = target && parsePrimitiveVarName(target.name);
-      if (p && sys && p.kind === def.kind) values[def.key] = { ref: p.ref, value: scaleOf(sys, p.kind)[p.ref] };
+      if (p && sys && p.kind === def.kind) {
+        values[def.key] = raw ? { ref: p.ref, value: scaleOf(sys, p.kind)[p.ref], raw } : { ref: p.ref, value: scaleOf(sys, p.kind)[p.ref] };
+      }
     }
   }
   return values;
+}
+
+function readFonts(vars: VarSnap[]): Partial<Record<FontKey, string>> {
+  const fonts: Partial<Record<FontKey, string>> = {};
+  for (const def of FONT_TOKENS) {
+    const v = vars.find((x) => x.name === def.figmaName);
+    if (v && v.value.kind === "literal" && typeof v.value.value === "string" && v.value.value.trim()) {
+      fonts[def.key] = v.value.value.trim();
+    }
+  }
+  return fonts;
 }
 
 export function resolveCollectionModes(
@@ -101,6 +125,10 @@ export function readThemes(s: Snapshot): ThemeInfo[] {
         schemes: schemes.length ? schemes : (["light"] as ColorScheme[]),
         modes,
         values,
+        prefersDark: !!c.meta.prefersDark,
+        depth: (c.meta.depth === 1 ? 1 : 0) as 0 | 1,
+        noise: (c.meta.noise === 1 ? 1 : 0) as 0 | 1,
+        fonts: readFonts(vars),
       };
     })
     .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name));

@@ -2,9 +2,9 @@ import { contrastRatio, deltaE, parseColor } from "./color";
 import type { CollectionSnap, Snapshot, VarSnap } from "./model";
 import { modeLabel, THEME_PREFIX, themeCollectionName } from "./model";
 import { slugify } from "./parser";
-import { CONTRAST_PAIRS, defaultRef, SCHEMA, SCHEMA_VERSION, type TokenDef } from "./schema";
+import { CONTRAST_PAIRS, defaultRef, FONT_TOKENS, SCHEMA, SCHEMA_VERSION, type TokenDef } from "./schema";
 import { getSystem, nearestPrimitive, parsePrimitiveVarName, primitiveVarName, scaleOf, type PrimitiveSystem, type TokenKind } from "./systems";
-import { resolveCollectionModes, varValueForMode } from "./themes";
+import { resolveCollectionModes, varRawForMode, varValueForMode } from "./themes";
 
 export type Severity = "error" | "warning" | "info";
 
@@ -246,6 +246,15 @@ function diagnoseTheme(
     matched.push({ def, v });
   }
 
+  for (const fontDef of FONT_TOKENS) {
+    const v = vars.find((x) => x.name === fontDef.figmaName && !used.has(x.id));
+    if (!v) continue;
+    used.add(v.id);
+    if (!sameScopes(v.scopes, fontDef.scopes)) {
+      push({ ...base, token: fontDef.key, rule: "wrong-scopes", severity: "info", params: { name: fontDef.figmaName }, fix: { type: "set-scopes", variableId: v.id, scopes: [...fontDef.scopes] } });
+    }
+  }
+
   for (const { modeId } of managedModes) {
     const hexOf = new Map<string, string>();
     for (const { def, v } of matched) {
@@ -263,8 +272,13 @@ function diagnoseTheme(
         push({ ...tok, rule: "empty-value", severity: "error", params: { name: def.figmaName }, fix: relink(defRef(def)) });
       } else if (val.kind === "literal") {
         const lit = val.value;
-        const ref = typeof lit === "boolean" ? defRef(def) : nearest(lit);
-        push({ ...tok, rule: "literal-value", severity: "error", params: { name: def.figmaName, value: String(lit) }, fix: relink(ref) });
+        const isCustom = !!varRawForMode(v, modeId);
+        if (isCustom) {
+          if (def.kind === "color" && typeof lit === "string") hexOf.set(def.key, lit);
+        } else {
+          const ref = typeof lit === "boolean" ? defRef(def) : nearest(lit);
+          push({ ...tok, rule: "literal-value", severity: "error", params: { name: def.figmaName, value: String(lit) }, fix: relink(ref) });
+        }
       } else {
         const target = s.variables[val.targetId];
         const prim = primitives.get(val.targetId);

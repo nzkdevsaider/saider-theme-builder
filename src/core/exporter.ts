@@ -1,34 +1,54 @@
 import type { ColorScheme } from "./model";
-import { SCHEMA, SCHEMA_VERSION } from "./schema";
+import { FONT_TOKENS, SCHEMA, SCHEMA_VERSION } from "./schema";
 import type { ThemeInfo, ThemeValue } from "./themes";
 
-function refsOf(values: Record<string, ThemeValue>): Record<string, string> {
-  const out: Record<string, string> = {};
+function tokensOf(values: Record<string, ThemeValue>): Record<string, string | number> {
+  const out: Record<string, string | number> = {};
   for (const def of SCHEMA.tokens) {
-    const ref = values[def.key]?.ref;
-    if (ref !== undefined) out[def.key] = ref;
+    const v = values[def.key];
+    if (!v) continue;
+    if (v.raw !== undefined) out[def.key] = v.raw;
+    else if (v.ref !== undefined) out[def.key] = v.ref;
+    else if (v.value !== undefined) out[def.key] = v.value;
+  }
+  return out;
+}
+
+function fontFields(theme: ThemeInfo): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of FONT_TOKENS) {
+    const val = theme.fonts[f.key];
+    if (val) out[f.key] = val;
   }
   return out;
 }
 
 export function toSaiderJson(theme: ThemeInfo, system: string): string {
-  if (theme.schemes.length > 1) {
-    const modes: Partial<Record<ColorScheme, Record<string, string>>> = {};
-    for (const scheme of theme.schemes) {
-      const vals = theme.modes[scheme];
-      if (vals) modes[scheme] = refsOf(vals);
-    }
-    return JSON.stringify({ $saider: SCHEMA_VERSION, name: theme.name, system, modes }, null, 2) + "\n";
-  }
-  const scheme = theme.schemes[0] ?? "light";
-  const out: Record<string, string | number> = {
+  const base: Record<string, unknown> = {
     $saider: SCHEMA_VERSION,
     name: theme.name,
     system,
-    "color-scheme": scheme,
-    ...refsOf(theme.values),
   };
-  return JSON.stringify(out, null, 2) + "\n";
+  if (theme.schemes.length > 1) {
+    base["prefers-dark"] = theme.prefersDark;
+    base.depth = theme.depth;
+    base.noise = theme.noise;
+    Object.assign(base, fontFields(theme));
+    const modes: Partial<Record<ColorScheme, Record<string, string | number>>> = {};
+    for (const scheme of theme.schemes) {
+      const vals = theme.modes[scheme];
+      if (vals) modes[scheme] = tokensOf(vals);
+    }
+    base.modes = modes;
+    return JSON.stringify(base, null, 2) + "\n";
+  }
+
+  base["color-scheme"] = theme.schemes[0] ?? "light";
+  base["prefers-dark"] = theme.prefersDark;
+  base.depth = theme.depth;
+  base.noise = theme.noise;
+  Object.assign(base, fontFields(theme), tokensOf(theme.values));
+  return JSON.stringify(base, null, 2) + "\n";
 }
 
 const cssValue = (kind: string, key: string, value: string | number) => {
@@ -39,14 +59,26 @@ const cssValue = (kind: string, key: string, value: string | number) => {
   return n === 0 ? "0" : `${+(n / 16).toFixed(4)}rem`;
 };
 
-function cssBlock(selector: string, scheme: ColorScheme, values: Record<string, ThemeValue>): string {
-  const lines: string[] = [`  color-scheme: ${scheme};`];
+function cssLines(theme: ThemeInfo, scheme: ColorScheme, values: Record<string, ThemeValue>, indent = "  "): string[] {
+  const lines: string[] = [`${indent}color-scheme: ${scheme};`];
   for (const def of SCHEMA.tokens) {
-    const v = values[def.key]?.value;
-    if (v === undefined) continue;
-    lines.push(`  --${def.figmaName.replace(/\//g, "-")}: ${cssValue(def.kind, def.key, v)};`);
+    const entry = values[def.key];
+    if (!entry) continue;
+    const val = entry.raw ?? (entry.value !== undefined ? cssValue(def.kind, def.key, entry.value) : undefined);
+    if (val === undefined) continue;
+    lines.push(`${indent}--${def.figmaName.replace(/\//g, "-")}: ${val};`);
   }
-  return `${selector} {\n${lines.join("\n")}\n}`;
+  lines.push(`${indent}--depth: ${theme.depth};`);
+  lines.push(`${indent}--noise: ${theme.noise};`);
+  for (const f of FONT_TOKENS) {
+    const val = theme.fonts[f.key];
+    if (val) lines.push(`${indent}--${f.key}: ${val};`);
+  }
+  return lines;
+}
+
+function cssBlock(selector: string, theme: ThemeInfo, scheme: ColorScheme, values: Record<string, ThemeValue>): string {
+  return `${selector} {\n${cssLines(theme, scheme, values).join("\n")}\n}`;
 }
 
 export function toCss(themes: ThemeInfo[]): string {
@@ -55,13 +87,19 @@ export function toCss(themes: ThemeInfo[]): string {
     const primary = t.schemes[0] ?? "light";
     const primaryVals = t.modes[primary] ?? t.values;
     const primarySel = (t.isDefault ? ":root,\n" : "") + `[data-theme="${t.name}"]`;
-    blocks.push(cssBlock(primarySel, primary, primaryVals));
+    blocks.push(cssBlock(primarySel, t, primary, primaryVals));
 
     for (const secondary of t.schemes.slice(1)) {
       const secVals = t.modes[secondary];
       if (!secVals) continue;
       const secSel = (t.isDefault ? `:root[data-mode="${secondary}"],\n` : "") + `[data-theme="${t.name}"][data-mode="${secondary}"]`;
-      blocks.push(cssBlock(secSel, secondary, secVals));
+      blocks.push(cssBlock(secSel, t, secondary, secVals));
+    }
+
+    if (t.prefersDark) {
+      const darkScheme: ColorScheme = t.modes.dark ? "dark" : primary;
+      const darkVals = t.modes.dark ?? primaryVals;
+      blocks.push(`@media (prefers-color-scheme: dark) {\n  :root {\n${cssLines(t, darkScheme, darkVals, "    ").join("\n")}\n  }\n}`);
     }
   }
   return `/* Generated by Saider Theme Builder · format v${SCHEMA_VERSION} */\n\n${blocks.join("\n\n")}\n`;

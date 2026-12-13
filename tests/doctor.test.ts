@@ -55,6 +55,26 @@ describe("doctor · tokens", () => {
     themeVar(s, "ocean", "primary").value = { kind: "literal", value: "#0285c8" };
     expect(diagnose(s)[0]).toMatchObject({ rule: "literal-value", severity: "error", fix: { type: "relink", ref: "sky-600" } });
   });
+  it("intentional hybrid custom literal (with rawValue) is allowed and still checked for contrast", () => {
+    const s = healthySnapshot();
+    const v = themeVar(s, "ocean", "primary");
+    v.value = { kind: "literal", value: "#6d28d8" };
+    v.rawValue = "oklch(0.5 0.2 290)";
+    expect(diagnose(s)).toEqual([]);
+
+    // Low contrast custom color still triggers contrast warning
+    v.value = { kind: "literal", value: "#facc15" };
+    expect(diagnose(s)[0]).toMatchObject({ rule: "contrast", params: { bg: "primary", fg: "primary-content" } });
+  });
+  it("optional font variables with FONT_FAMILY scope are recognized without extra-token error", () => {
+    const s = healthySnapshot();
+    s.variables["v:ocean:font-display"] = {
+      id: "v:ocean:font-display", name: "font/display", collectionId: "c:ocean",
+      type: "STRING", scopes: ["FONT_FAMILY"], value: { kind: "literal", value: "Plus Jakarta Sans" },
+    };
+    s.collections[1].variableIds.push("v:ocean:font-display");
+    expect(diagnose(s)).toEqual([]);
+  });
   it("broken alias → fall back to the default value", () => {
     const s = healthySnapshot();
     themeVar(s, "ocean", "primary").value = { kind: "alias", targetId: "p:gone" };
