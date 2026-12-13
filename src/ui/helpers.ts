@@ -24,7 +24,18 @@ export function colorGrid(sys: PrimitiveSystem): ColorGrid {
 
 export function newThemeTemplate(systemId: string): string {
   const sys = getSystem(systemId);
-  const out: Record<string, string | number> = { $saider: SCHEMA_VERSION, name: "new-theme", system: systemId };
+  const out: Record<string, string | number | boolean> = {
+    $saider: SCHEMA_VERSION,
+    name: "new-theme",
+    system: systemId,
+    "color-scheme": "light",
+    "prefers-dark": false,
+    depth: 0,
+    noise: 0,
+    "font-display": "Plus Jakarta Sans",
+    "font-sans": "Inter",
+    "font-mono": "JetBrains Mono",
+  };
   for (const t of SCHEMA.tokens) out[t.key] = sys ? defaultRef(sys, t).ref : t.default;
   return JSON.stringify(out, null, 2);
 }

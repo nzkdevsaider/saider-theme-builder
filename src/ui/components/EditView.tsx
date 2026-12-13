@@ -15,6 +15,15 @@ import { Preview } from "./Preview";
 const toRefs = (vals: Record<string, ThemeValue> | undefined): Record<string, string> =>
   Object.fromEntries(Object.entries(vals ?? {}).map(([k, v]) => [k, v.ref ?? ""]));
 
+function SectionLabel({ title, tip }: { title: string; tip: string }) {
+  return (
+    <div class="label-row">
+      <p class="label">{title}</p>
+      <button type="button" class="info-tip" data-tip={tip} aria-label={tip}>i</button>
+    </div>
+  );
+}
+
 export function EditView({ theme, sys, onBack, onGoDoctor, onDuplicate }: {
   theme: ThemeInfo; sys: PrimitiveSystem; onBack: () => void; onGoDoctor: () => void; onDuplicate: (json: string) => void;
 }) {
@@ -226,7 +235,7 @@ export function EditView({ theme, sys, onBack, onGoDoctor, onDuplicate }: {
       </div>
 
       <div class="section">
-        <p class="label">{t.edit.options}</p>
+        <SectionLabel title={t.edit.options} tip={t.edit.tips.options} />
         <div class="toggle-row">
           <label class="toggle-item">
             <input type="checkbox" checked={theme.prefersDark} disabled={theme.readOnly || busy}
@@ -247,28 +256,24 @@ export function EditView({ theme, sys, onBack, onGoDoctor, onDuplicate }: {
       </div>
 
       <div class="section">
-        <p class="label">{t.edit.typography}</p>
-        <table class="report">
-          <tbody>
-            {FONT_TOKENS.map((f) => (
-              <tr key={f.key}>
-                <td class="key">{f.key}</td>
-                <td>
-                  <input type="text" class="font-input" value={fonts[f.key] ?? ""} placeholder={t.edit.fontPlaceholder}
-                    disabled={theme.readOnly} aria-label={f.key}
-                    onInput={(e) => setFonts((cur) => ({ ...cur, [f.key]: (e.target as HTMLInputElement).value }))}
-                    onBlur={() => saveFont(f.key)}
-                    onKeyDown={(e) => e.key === "Enter" && saveFont(f.key)} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <SectionLabel title={t.edit.typography} tip={t.edit.tips.typography} />
+        <div class="font-list">
+          {FONT_TOKENS.map((f) => (
+            <div class="font-field" key={f.key}>
+              <label htmlFor={`font-${f.key}`}>{f.key}</label>
+              <input id={`font-${f.key}`} type="text" class="font-input" value={fonts[f.key] ?? ""} placeholder={t.edit.fontPlaceholder}
+                disabled={theme.readOnly}
+                onInput={(e) => setFonts((cur) => ({ ...cur, [f.key]: (e.target as HTMLInputElement).value }))}
+                onBlur={() => saveFont(f.key)}
+                onKeyDown={(e) => e.key === "Enter" && saveFont(f.key)} />
+            </div>
+          ))}
+        </div>
       </div>
 
       {TOKEN_GROUPS.map((g) => (
         <div class="section" key={g.group}>
-          <p class="label">{t.groups[g.group]}</p>
+          <SectionLabel title={t.groups[g.group]} tip={t.edit.tips[g.group]} />
           <table class="report">
             <tbody>
               {g.keys.map((k) => {
@@ -309,7 +314,7 @@ export function EditView({ theme, sys, onBack, onGoDoctor, onDuplicate }: {
       ))}
 
       <div class="section">
-        <p class="label">{t.edit.actions}</p>
+        <SectionLabel title={t.edit.actions} tip={t.edit.tips.actions} />
         <div class="toolbar" style={{ flexWrap: "wrap" }}>
           <button onClick={() => download(`${theme.name}.saider.json`, json())}>{t.edit.downloadJson}</button>
           <button onClick={() => copy(json()).then(() => setMsg(t.edit.jsonCopied))}>{t.edit.copyJson}</button>

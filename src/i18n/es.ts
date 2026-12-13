@@ -108,7 +108,16 @@ export const es: Messages = {
     depth: "Relieve (depth)",
     noise: "Textura (noise)",
     typography: "Tipografía",
-    fontPlaceholder: "ej. Inter",
+    fontPlaceholder: "ej. Plus Jakarta Sans, Inter, JetBrains Mono",
+    tips: {
+      options: "Configura prefers-dark (@media prefers-color-scheme: dark), relieve (depth 0/1) y textura (noise 0/1) para CSS y DaisyUI v5.",
+      typography: "Familias tipográficas opcionales (font-display, font-sans, font-mono) guardadas como variables FONT_FAMILY en Figma y exportadas en CSS.",
+      base: "Fondo principal (base-100), superficies elevadas (base-200/300) y color de texto base (base-content).",
+      brand: "Colores de marca (primary, secondary, accent, neutral) junto con sus colores de texto/contenido.",
+      states: "Colores semánticos de feedback para info, success, warning y error.",
+      shapes: "Radios de borde (selector, field, box), tamaños base y grosor de borde.",
+      actions: "Exporta el tema en JSON Saider, duplícalo para crear otro o márcalo como tema por defecto.",
+    },
   },
   modes: {
     light: "Light",

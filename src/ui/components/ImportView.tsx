@@ -107,7 +107,7 @@ export function ImportView({ sys, initialText, title, onDone, onCancel }: {
 
       <div class="section">
         <textarea value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} spellcheck={false}
-          placeholder={'{\n  "name": "my-theme",\n  "primary": "sky-700"\n}'} aria-label={t.import.jsonAria} />
+          placeholder={'{\n  "$saider": 1,\n  "name": "my-theme",\n  "color-scheme": "light",\n  "prefers-dark": false,\n  "depth": 0,\n  "noise": 0,\n  "font-sans": "Inter",\n  "base-100": "stone-100",\n  "primary": "oklch(0.588 0.158 241.966)"\n}'} aria-label={t.import.jsonAria} />
       </div>
 
       {text.trim() && (

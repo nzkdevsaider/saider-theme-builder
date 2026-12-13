@@ -116,7 +116,16 @@ export const en = {
     depth: "Depth",
     noise: "Noise",
     typography: "Typography",
-    fontPlaceholder: "e.g. Inter",
+    fontPlaceholder: "e.g. Plus Jakarta Sans, Inter, JetBrains Mono",
+    tips: {
+      options: "Controls prefers-dark (@media prefers-color-scheme: dark), surface depth (0/1), and grain texture noise (0/1) for CSS and DaisyUI v5.",
+      typography: "Optional font families (font-display, font-sans, font-mono) stored as Figma FONT_FAMILY variables and exported as CSS variables.",
+      base: "Main page background (base-100), elevated surfaces (base-200/300), and default text color (base-content).",
+      brand: "Primary, secondary, accent, and neutral brand colors with their matching content colors.",
+      states: "Semantic feedback colors for info, success, warning, and error states.",
+      shapes: "Corner radius (selector, field, box), base spacing sizes, and border stroke width.",
+      actions: "Export this theme as Saider JSON, duplicate it as a new theme, or mark it as default.",
+    },
   },
   modes: {
     light: "Light",

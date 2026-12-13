@@ -108,7 +108,16 @@ export const ja: Messages = {
     depth: "奥行き (depth)",
     noise: "ノイズ (noise)",
     typography: "タイポグラフィ",
-    fontPlaceholder: "例: Inter",
+    fontPlaceholder: "例: Plus Jakarta Sans, Inter, JetBrains Mono",
+    tips: {
+      options: "CSS と DaisyUI v5 向けに prefers-dark、奥行き（depth 0/1）、ノイズ（noise 0/1）を設定します。",
+      typography: "任意のフォントファミリー（font-display / font-sans / font-mono）を Figma の FONT_FAMILY バリアブルと CSS 変数として保存します。",
+      base: "メイン背景（base-100）、サーフェス（base-200/300）、基本テキスト色（base-content）を設定します。",
+      brand: "primary・secondary・accent・neutral のブランドカラーと対応するコンテンツ色を設定します。",
+      states: "info・success・warning・error の状態フィードバック色を設定します。",
+      shapes: "角丸（selector / field / box）、基本サイズ、ボーダー幅を設定します。",
+      actions: "Saider JSON として書き出し、複製、またはデフォルトテーマに設定します。",
+    },
   },
   modes: {
     light: "Light",
