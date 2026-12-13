@@ -152,7 +152,7 @@ export function ImportView({ sys, initialText, title, onDone, onCancel }: {
                     })}
                   </div>
                 </div>
-                <Preview values={previewValues(activeRows)} />
+                <Preview values={previewValues(activeRows)} depth={plan.depth} noise={plan.noise} fonts={plan.fonts} />
                 {(plan.prefersDark || plan.depth === 1 || plan.noise === 1 || Object.keys(plan.fonts).length > 0) && (
                   <div class="toolbar" style={{ flexWrap: "wrap", gap: "4px", marginTop: "8px" }}>
                     {plan.prefersDark && <span class="pill">prefers-dark</span>}

@@ -84,6 +84,7 @@ function App() {
           {tab === "themes" && editing && sys && (
             <EditView key={editing.collectionId} theme={editing} sys={sys}
               onBack={() => setView({ kind: "list" })}
+              onGoDoctor={() => go("doctor")}
               onDuplicate={(text) => setView({ kind: "import", text, title: "duplicateTitle" })} />
           )}
           {tab === "system" && <SystemTab sys={sys} />}

@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { contrastRatio } from "../src/core/color";
 import { diagnose } from "../src/core/doctor";
+import { getSystem } from "../src/core/systems";
 import { healthySnapshot, themeVar, pid } from "./helpers";
 
 const rules = (s: Parameters<typeof diagnose>[0]) => diagnose(s).map((i) => i.rule);
@@ -203,11 +205,15 @@ describe("doctor · theme collection", () => {
 });
 
 describe("doctor · contrast", () => {
-  it("warns when a pair falls below 4.5:1, without an automatic fix", () => {
+  it("warns when a pair falls below 4.5:1 and suggests the closest primitive fix that reaches >= 4.5:1", () => {
     const s = healthySnapshot();
     themeVar(s, "ocean", "primary-content").value = { kind: "alias", targetId: pid("color", "blue-500") };
     const i = diagnose(s)[0];
     expect(i).toMatchObject({ rule: "contrast", severity: "warning", params: { bg: "primary", fg: "primary-content" } });
-    expect(i.fix).toBeUndefined();
+    expect(i.fix).toMatchObject({ type: "relink", variableId: "v:ocean:primary-content", kind: "color" });
+    if (i.fix?.type === "relink") {
+      const sys = getSystem("tailwind")!;
+      expect(contrastRatio(sys.colors["blue-600"], sys.colors[i.fix.ref])).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

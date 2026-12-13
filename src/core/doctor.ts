@@ -78,6 +78,27 @@ function resolveLiteral(s: Snapshot, v: VarSnap | undefined, modeId?: string, de
   return null;
 }
 
+function nearestContrastPrimitive(
+  sys: PrimitiveSystem,
+  bgHex: string,
+  fgHex: string,
+  fgRef?: string,
+): string | null {
+  const family = fgRef ? /^(.+)-(\d+)$/.exec(fgRef)?.[1] : undefined;
+  let bestSame: { ref: string; d: number } | null = null;
+  let bestAny: { ref: string; d: number } | null = null;
+
+  for (const [ref, hex] of Object.entries(sys.colors)) {
+    if (contrastRatio(bgHex, hex) < 4.5) continue;
+    const d = deltaE(fgHex, hex);
+    if (!bestAny || d < bestAny.d) bestAny = { ref, d };
+    if (family && ref.startsWith(`${family}-`)) {
+      if (!bestSame || d < bestSame.d) bestSame = { ref, d };
+    }
+  }
+  return (bestSame ?? bestAny)?.ref ?? null;
+}
+
 function uniqueName(base: string, taken: Set<string>): string {
   const clean = base || "theme";
   if (!taken.has(clean)) {
@@ -261,7 +282,10 @@ function diagnoseTheme(
 
   for (const { modeId } of managedModes) {
     const hexOf = new Map<string, string>();
+    const refOf = new Map<string, string>();
+    const varOf = new Map<string, VarSnap>();
     for (const { def, v } of matched) {
+      varOf.set(def.key, v);
       const tok = { ...base, token: def.key };
       const val = varValueForMode(v, modeId);
       const relink = (ref: string) => ({ type: "relink" as const, variableId: v.id, kind: def.kind, ref, modeId });
@@ -296,7 +320,10 @@ function diagnoseTheme(
           push({ ...tok, rule: "wrong-scale", severity: "warning", params: { name: def.figmaName, target: target.name }, fix: relink(lit === null ? defRef(def) : nearest(lit)) });
         } else if (def.kind === "color") {
           const hex = sys.colors[prim.ref];
-          if (hex) hexOf.set(def.key, hex);
+          if (hex) {
+            hexOf.set(def.key, hex);
+            refOf.set(def.key, prim.ref);
+          }
         }
       }
     }
@@ -305,7 +332,12 @@ function diagnoseTheme(
       const a = hexOf.get(bg), b = hexOf.get(fg);
       if (!a || !b) continue;
       const ratio = contrastRatio(a, b);
-      if (ratio < 4.5) push({ ...base, token: fg, rule: "contrast", severity: "warning", params: { bg, fg, ratio } });
+      if (ratio < 4.5) {
+        const fgVar = varOf.get(fg);
+        const bestRef = nearestContrastPrimitive(sys, a, b, refOf.get(fg));
+        const fix = bestRef && fgVar ? { type: "relink" as const, variableId: fgVar.id, kind: "color" as const, ref: bestRef, modeId } : undefined;
+        push({ ...base, token: fg, rule: "contrast", severity: "warning", params: { bg, fg, ratio }, ...(fix ? { fix } : {}) });
+      }
     }
   }
 

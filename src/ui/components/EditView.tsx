@@ -15,8 +15,8 @@ import { Preview } from "./Preview";
 const toRefs = (vals: Record<string, ThemeValue> | undefined): Record<string, string> =>
   Object.fromEntries(Object.entries(vals ?? {}).map(([k, v]) => [k, v.ref ?? ""]));
 
-export function EditView({ theme, sys, onBack, onDuplicate }: {
-  theme: ThemeInfo; sys: PrimitiveSystem; onBack: () => void; onDuplicate: (json: string) => void;
+export function EditView({ theme, sys, onBack, onGoDoctor, onDuplicate }: {
+  theme: ThemeInfo; sys: PrimitiveSystem; onBack: () => void; onGoDoctor: () => void; onDuplicate: (json: string) => void;
 }) {
   const t = useT();
   const [activeScheme, setActiveScheme] = useState<ColorScheme>(theme.schemes[0] ?? "light");
@@ -215,7 +215,7 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
 
         {error && <div class="banner error" role="alert">{error}</div>}
 
-        <Preview values={values} />
+        <Preview values={values} depth={theme.depth} noise={theme.noise} fonts={fonts} onGoDoctor={onGoDoctor} />
         {msg && <p class="muted" style={{ marginTop: "8px" }}>{msg}</p>}
       </div>
 
