@@ -171,4 +171,33 @@ describe("doctor on Figma: fixes converge to a healthy file", () => {
     await healAll();
     expect(diagnose(await repo.snapshot())).toEqual([]);
   });
+
+  it("applies recreate-token, remove-mode, set-root-system, and migrate-theme fixes", async () => {
+    const id = await repo.createTheme(plan({ name: "ocean" }));
+    const col = fig.collections.get(id)!;
+    const borderVar = [...fig.variables.values()].find((v) => v.variableCollectionId === id && v.name === "border")!;
+    borderVar.resolvedType = "STRING";
+    col.modes.push({ modeId: "m:extra", name: "Dark" });
+    fig.api.root.setPluginData("saider.system", "");
+
+    await healAll();
+    expect(diagnose(await repo.snapshot())).toEqual([]);
+    expect(col.modes).toHaveLength(1);
+    expect(fig.api.root.getPluginData("saider.system")).toBe("tailwind");
+
+    col.setPluginData("saider", JSON.stringify({ kind: "theme", theme: "ocean", system: "tailwind", schemaVersion: 0, isDefault: true }));
+    await repo.applyFix({ type: "migrate-theme", collectionId: id, from: 0 });
+    expect(diagnose(await repo.snapshot())).toEqual([]);
+  });
+
+  it("rejects adopt-theme with empty or colliding name", async () => {
+    await repo.createTheme(plan({ name: "ocean" }));
+    const legacy = fig.variablesApi.createVariableCollection("Theme / ocean");
+    await expect(repo.applyFix({ type: "adopt-theme", collectionId: legacy.id, name: "🎨", system: "tailwind" })).rejects.toMatchObject({
+      detail: { code: "empty-name" },
+    });
+    await expect(repo.applyFix({ type: "adopt-theme", collectionId: legacy.id, name: "ocean", system: "tailwind" })).rejects.toMatchObject({
+      detail: { code: "theme-exists" },
+    });
+  });
 });

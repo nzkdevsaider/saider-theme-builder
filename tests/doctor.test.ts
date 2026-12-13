@@ -29,6 +29,13 @@ describe("doctor · system", () => {
     sysCol.variableIds = sysCol.variableIds.filter((id) => id !== pid("color", "rose-950"));
     expect(rules(s)).toContain("system-drift");
   });
+  it("multiple system collections → error without automatic fix", () => {
+    const s = healthySnapshot();
+    s.collections.push({ ...s.collections[0], id: "c:sys-2", variableIds: [] });
+    const issue = diagnose(s).find((i) => i.rule === "multiple-systems")!;
+    expect(issue).toMatchObject({ severity: "error", params: { count: 2 } });
+    expect(issue.fix).toBeUndefined();
+  });
 });
 
 describe("doctor · tokens", () => {
@@ -69,6 +76,11 @@ describe("doctor · tokens", () => {
     const s = healthySnapshot();
     themeVar(s, "ocean", "border").type = "STRING";
     expect(diagnose(s)[0]).toMatchObject({ rule: "wrong-type", destructive: true });
+  });
+  it("empty value → relink to default primitive", () => {
+    const s = healthySnapshot();
+    themeVar(s, "ocean", "primary").value = { kind: "none" };
+    expect(diagnose(s)[0]).toMatchObject({ rule: "empty-value", severity: "error", fix: { type: "relink", ref: "blue-600" } });
   });
   it("wrong scopes → fix them", () => {
     const s = healthySnapshot();
@@ -138,7 +150,17 @@ describe("doctor · theme collection", () => {
   it("no default theme → mark the first one", () => {
     const s = healthySnapshot(["ocean", "sunset"]);
     s.collections[1].meta.isDefault = false;
-    expect(diagnose(s)[0]).toMatchObject({ rule: "default-theme", fix: { type: "set-default", collectionId: "c:ocean" } });
+    expect(diagnose(s)[0]).toMatchObject({ rule: "default-theme", params: { multiple: false }, fix: { type: "set-default", collectionId: "c:ocean" } });
+  });
+  it("multiple default themes → flag multiple and keep the first", () => {
+    const s = healthySnapshot(["ocean", "sunset"]);
+    s.collections[2].meta.isDefault = true;
+    expect(diagnose(s)[0]).toMatchObject({ rule: "default-theme", params: { multiple: true }, fix: { type: "set-default", collectionId: "c:ocean" } });
+  });
+  it("misnamed theme collection → rename collection", () => {
+    const s = healthySnapshot();
+    s.collections[1].name = "Ocean Legacy";
+    expect(diagnose(s)[0]).toMatchObject({ rule: "collection-name", fix: { type: "rename-theme", collectionId: "c:ocean", name: "ocean" } });
   });
 });
 
