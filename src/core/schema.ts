@@ -13,7 +13,21 @@ export interface TokenDef {
 
 type VariableScope =
   | "ALL_SCOPES" | "FRAME_FILL" | "SHAPE_FILL" | "TEXT_FILL" | "STROKE_COLOR"
-  | "CORNER_RADIUS" | "WIDTH_HEIGHT" | "GAP" | "STROKE_FLOAT";
+  | "CORNER_RADIUS" | "WIDTH_HEIGHT" | "GAP" | "STROKE_FLOAT" | "FONT_FAMILY";
+
+export type FontKey = "font-display" | "font-sans" | "font-mono";
+
+export interface FontTokenDef {
+  key: FontKey;
+  figmaName: string;
+  scopes: ["FONT_FAMILY"];
+}
+
+export const FONT_TOKENS: FontTokenDef[] = [
+  { key: "font-display", figmaName: "font/display", scopes: ["FONT_FAMILY"] },
+  { key: "font-sans", figmaName: "font/sans", scopes: ["FONT_FAMILY"] },
+  { key: "font-mono", figmaName: "font/mono", scopes: ["FONT_FAMILY"] },
+];
 
 const FILL: VariableScope[] = ["FRAME_FILL", "SHAPE_FILL", "STROKE_COLOR"];
 const CONTENT: VariableScope[] = ["TEXT_FILL", "SHAPE_FILL", "STROKE_COLOR"];
@@ -79,6 +93,14 @@ export function tokenByKey(key: string): TokenDef | undefined {
 
 export function tokenByFigmaName(name: string): TokenDef | undefined {
   return SCHEMA.tokens.find((t) => t.figmaName === name);
+}
+
+export function fontByKey(key: string): FontTokenDef | undefined {
+  return FONT_TOKENS.find((f) => f.key === key);
+}
+
+export function fontByFigmaName(name: string): FontTokenDef | undefined {
+  return FONT_TOKENS.find((f) => f.figmaName === name);
 }
 
 export function figmaNameOf(key: string): string {

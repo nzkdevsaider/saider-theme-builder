@@ -2,10 +2,10 @@ import { deltaE, isDark, parseColor } from "./color";
 import { appError, fail, type AppError } from "./errors";
 import { migrateValues, type MigrationOp } from "./migrations";
 import type { ColorScheme } from "./model";
-import { defaultRef, SCHEMA, SCHEMA_VERSION, type TokenDef } from "./schema";
+import { defaultRef, FONT_TOKENS, SCHEMA, SCHEMA_VERSION, type FontKey, type TokenDef } from "./schema";
 import { getSystem, nearestPrimitive, resolveRef, type PrimitiveSystem, type TokenKind } from "./systems";
 
-export type RowStatus = "ref" | "exact" | "snapped" | "reconverted" | "default" | "manual" | "unresolved";
+export type RowStatus = "ref" | "custom" | "exact" | "snapped" | "reconverted" | "default" | "manual" | "unresolved";
 
 export interface ImportRow {
   key: string;
@@ -14,6 +14,7 @@ export interface ImportRow {
   status: RowStatus;
   ref?: string;
   value?: string | number;
+  raw?: string;
   delta?: number;
 }
 
@@ -30,10 +31,17 @@ export interface ImportPlan {
   schemes: ColorScheme[];
   modes: Partial<Record<ColorScheme, ImportRow[]>>;
   rows: ImportRow[];
+  prefersDark: boolean;
+  depth: 0 | 1;
+  noise: 0 | 1;
+  fonts: Partial<Record<FontKey, string>>;
 }
 
-const RESERVED = new Set(["$saider", "name", "system", "color-scheme", "modes"]);
-const RETIRED = new Set(["depth", "noise"]);
+const RESERVED = new Set([
+  "$saider", "name", "system", "color-scheme", "modes",
+  "prefers-dark", "depth", "noise",
+  "font-display", "font-sans", "font-mono",
+]);
 const SCHEME_ORDER: ColorScheme[] = ["light", "dark"];
 
 export function slugify(name: string): string {
@@ -49,6 +57,23 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 
 function isColorScheme(v: unknown): v is ColorScheme {
   return v === "light" || v === "dark";
+}
+
+function isVarExpr(s: string): boolean {
+  return /^var\(\s*--[a-zA-Z0-9_-]+(?:\s*,\s*.+)?\s*\)$/.test(s.trim());
+}
+
+function parseBinaryFlag(v: unknown): 0 | 1 {
+  return v === 1 || v === "1" || v === true ? 1 : 0;
+}
+
+function parseFonts(data: Record<string, unknown>): Partial<Record<FontKey, string>> {
+  const fonts: Partial<Record<FontKey, string>> = {};
+  for (const f of FONT_TOKENS) {
+    const raw = data[f.key];
+    if (typeof raw === "string" && raw.trim()) fonts[f.key] = raw.trim();
+  }
+  return fonts;
 }
 
 function toPx(input: string | number): number | null {
@@ -74,16 +99,21 @@ function resolveRow(def: TokenDef, input: unknown, target: PrimitiveSystem, sour
     return { ...base, status: "unresolved" };
   }
 
-  if (def.kind === "color") {
-    if (typeof input !== "string") return { ...base, input, status: "unresolved" };
-    const hex = parseColor(input);
-    if (hex) return { ...base, input, ...fromLiteral(target, def, hex) };
-  } else if (typeof input === "number") {
-    return { ...base, input, ...fromLiteral(target, def, input) };
+  if (typeof input === "string" && isVarExpr(input)) {
+    const fallback = defaultRef(target, def);
+    return { ...base, input, status: "custom", ref: fallback.ref, value: fallback.value, raw: input.trim() };
   }
 
   const str = String(input);
+
   if (reconvert) {
+    if (def.kind === "color") {
+      if (typeof input !== "string") return { ...base, input, status: "unresolved" };
+      const hex = parseColor(input);
+      if (hex) return { ...base, input, ...fromLiteral(target, def, hex) };
+    } else if (typeof input === "number") {
+      return { ...base, input, ...fromLiteral(target, def, input) };
+    }
     const src = source && resolveRef(source, def.kind, str);
     if (!src) {
       const px = def.kind !== "color" ? toPx(str) : null;
@@ -94,11 +124,25 @@ function resolveRow(def: TokenDef, input: unknown, target: PrimitiveSystem, sour
     return { ...base, input, ...lit, status: lit.status === "exact" ? "exact" : "reconverted" };
   }
 
-  const direct = resolveRef(target, def.kind, str);
-  if (direct) return { ...base, input, status: "ref", ref: direct.ref, value: direct.value };
-  if (def.kind !== "color") {
-    const px = toPx(str);
-    if (px !== null) return { ...base, input, ...fromLiteral(target, def, px) };
+  // Hybrid cascade for the project's active system:
+  // 1. Direct primitive reference in the system -> alias ("ref")
+  if (typeof input === "string") {
+    const direct = resolveRef(target, def.kind, input);
+    if (direct) return { ...base, input, status: "ref", ref: direct.ref, value: direct.value };
+  }
+
+  // 2. Custom literal color (#hex or oklch(...)) -> exact custom value
+  if (def.kind === "color") {
+    if (typeof input !== "string") return { ...base, input, status: "unresolved" };
+    const hex = parseColor(input);
+    if (hex) return { ...base, input, status: "custom", value: hex, raw: input.trim() };
+    return { ...base, input, status: "unresolved" };
+  }
+
+  // 3. Custom dimension (number, px, rem) -> exact custom value
+  const px = toPx(input);
+  if (px !== null) {
+    return { ...base, input, status: "custom", value: px, raw: typeof input === "string" ? input.trim() : `${px}px` };
   }
   return { ...base, input, status: "unresolved" };
 }
@@ -123,6 +167,7 @@ export function planImport(raw: string | Record<string, unknown>, projectSystem:
     ok: false, errors: [], name: "", sourceSystem: projectSystem, targetSystem: projectSystem,
     needsReconversion: false, schemaVersionIn: SCHEMA_VERSION, migrations: [], unknownKeys: [],
     schemes: [], modes: {}, rows: [],
+    prefersDark: false, depth: 0, noise: 0, fonts: {},
   };
 
   let data: Record<string, unknown>;
@@ -157,6 +202,11 @@ export function planImport(raw: string | Record<string, unknown>, projectSystem:
     errors.push(appError("invalid-schema-version", { value: String(rawVersion) }));
   }
 
+  const prefersDark = data["prefers-dark"] === true;
+  const depth = parseBinaryFlag(data.depth);
+  const noise = parseBinaryFlag(data.noise);
+  const fonts = parseFonts(data);
+
   const sourceSystem = typeof data.system === "string" && data.system ? data.system.toLowerCase() : projectSystem;
   const reconvert = sourceSystem !== projectSystem;
   const source = getSystem(sourceSystem);
@@ -169,7 +219,7 @@ export function planImport(raw: string | Record<string, unknown>, projectSystem:
   const resolveTokenMap = (rawTokens: Record<string, unknown>): ImportRow[] => {
     const values: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(rawTokens)) {
-      if (!RESERVED.has(k) && !RETIRED.has(k)) values[k] = v;
+      if (!RESERVED.has(k)) values[k] = v;
     }
     let migValues = values;
     if (validVersion) {
@@ -218,6 +268,7 @@ export function planImport(raw: string | Record<string, unknown>, projectSystem:
   return finalize({
     ...empty, errors, name, sourceSystem, needsReconversion: reconvert, schemaVersionIn: version,
     migrations: appliedMigrations, unknownKeys: [...unknownSet], schemes, modes, rows: modes[schemes[0]] ?? [],
+    prefersDark, depth, noise, fonts,
   });
 }
 
@@ -233,7 +284,7 @@ export function overrideRow(plan: ImportPlan, key: string, ref: string, scheme?:
   const r = resolveRef(sys, row.kind, ref);
   if (!r) fail("unknown-ref", { ref, system: sys.label });
 
-  const updatedRows = sourceRows.map((x) => (x.key === key ? { ...x, status: "manual" as const, ref: r.ref, value: r.value, delta: undefined } : x));
+  const updatedRows = sourceRows.map((x) => (x.key === key ? { ...x, status: "manual" as const, ref: r.ref, value: r.value, raw: undefined, delta: undefined } : x));
   const nextModes = { ...plan.modes, [targetScheme]: updatedRows };
   return finalize({ ...plan, modes: nextModes });
 }

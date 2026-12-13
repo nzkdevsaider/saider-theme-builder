@@ -27,10 +27,29 @@ describe("planImport · validation", () => {
       expect(p.errors).toContainEqual({ code: "invalid-schema-version", params: { value: String(bad) } });
     }
   });
-  it("silently ignores retired keys and reports unknown ones", () => {
-    const p = planImport({ name: "x", "color-scheme": "dark", depth: 1, foo: "bar" }, "tailwind");
+  it("parses DaisyUI v5 metadata (prefers-dark, depth, noise) and typography tokens", () => {
+    const p = planImport({
+      name: "ukiyo",
+      "color-scheme": "dark",
+      "prefers-dark": true,
+      depth: 1,
+      noise: 1,
+      "font-display": "Plus Jakarta Sans",
+      "font-sans": "Inter",
+      "font-mono": "JetBrains Mono",
+      foo: "bar",
+    }, "tailwind");
+    expect(p.ok).toBe(true);
     expect(p.unknownKeys).toEqual(["foo"]);
     expect(p.schemes).toEqual(["dark"]);
+    expect(p.prefersDark).toBe(true);
+    expect(p.depth).toBe(1);
+    expect(p.noise).toBe(1);
+    expect(p.fonts).toEqual({
+      "font-display": "Plus Jakarta Sans",
+      "font-sans": "Inter",
+      "font-mono": "JetBrains Mono",
+    });
   });
   it("infers color-scheme from base-100 when omitted and supports setPlanScheme", () => {
     const darkInferred = planImport({ name: "night", "base-100": "slate-950" }, "tailwind");
@@ -70,31 +89,30 @@ describe("planImport · value resolution", () => {
     const r = row(planImport({ name: "x", primary: "sky-600" }, "tailwind"), "primary");
     expect(r).toMatchObject({ status: "ref", ref: "sky-600", value: "#0284c7" });
   });
-  it("a hex identical to a primitive links as 'exact'", () => {
-    const r = row(planImport({ name: "x", primary: "#0284C7" }, "tailwind"), "primary");
-    expect(r).toMatchObject({ status: "exact", ref: "sky-600" });
-  });
-  it("a hex without a match snaps to the closest one as 'snapped'", () => {
-    const r = row(planImport({ name: "x", primary: "#6d28d8" }, "tailwind"), "primary");
-    expect(r.status).toBe("snapped");
-    expect(r.ref).toBe("violet-700");
-    expect(r.delta).toBeGreaterThan(0);
-  });
-  it("an oklch color resolves to the closest primitive", () => {
-    const p = planImport({ name: "daisy", "base-100": "oklch(100% 0 0)", primary: "oklch(58.8% 0.158 241.966)" }, "tailwind");
+  it("hybrid cascade: preserves #hex, oklch(), px/rem, and var() as exact custom values alongside Tailwind refs", () => {
+    const p = planImport({
+      name: "hybrid",
+      "base-100": "stone-100",
+      primary: "oklch(58.8% 0.158 241.966)",
+      secondary: "#6d28d8",
+      accent: "var(--brand-accent)",
+      "radius-field": "rounded-xl",
+      "radius-box": "0.6rem",
+      "size-field": 10,
+    }, "tailwind");
     expect(p.ok).toBe(true);
-    expect(row(p, "base-100")).toMatchObject({ status: "exact", ref: "white" });
-    expect(row(p, "primary").ref).toBe("sky-600");
+    expect(row(p, "base-100")).toMatchObject({ status: "ref", ref: "stone-100", value: "#f5f5f4" });
+    expect(row(p, "primary")).toMatchObject({ status: "custom", raw: "oklch(58.8% 0.158 241.966)" });
+    expect(row(p, "primary").value).toMatch(/^#[0-9a-f]{6}$/);
+    expect(row(p, "secondary")).toMatchObject({ status: "custom", value: "#6d28d8", raw: "#6d28d8" });
+    expect(row(p, "accent")).toMatchObject({ status: "custom", raw: "var(--brand-accent)", ref: "teal-400" });
+    expect(row(p, "radius-field")).toMatchObject({ status: "ref", ref: "xl" });
+    expect(row(p, "radius-box")).toMatchObject({ status: "custom", value: 9.6, raw: "0.6rem" });
+    expect(row(p, "size-field")).toMatchObject({ status: "custom", value: 10, raw: "10px" });
   });
   it("a missing token uses the Schema default", () => {
     const r = row(planImport({ name: "x" }, "tailwind"), "radius-box");
     expect(r).toMatchObject({ status: "default", ref: "lg", value: 8 });
-  });
-  it("dimensions: accepts a reference, a px number and units", () => {
-    const p = planImport({ name: "x", "radius-field": "rounded-xl", "radius-box": 7, "size-field": "0.5rem" }, "tailwind");
-    expect(row(p, "radius-field")).toMatchObject({ status: "ref", ref: "xl" });
-    expect(row(p, "radius-box")).toMatchObject({ status: "snapped", ref: "md", value: 6 });
-    expect(row(p, "size-field")).toMatchObject({ status: "exact", ref: "2", value: 8 });
   });
   it("an unknown reference stays 'unresolved' and blocks creation", () => {
     const p = planImport({ name: "x", primary: "sky-650" }, "tailwind");

@@ -55,7 +55,7 @@ const errors: ErrorMessages = {
 };
 
 const status: StatusLabels = {
-  ref: "reference", exact: "linked", snapped: "snapped", reconverted: "reconverted",
+  ref: "reference", custom: "custom", exact: "linked", snapped: "snapped", reconverted: "reconverted",
   default: "default", manual: "picked", unresolved: "unresolved",
 };
 

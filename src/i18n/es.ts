@@ -54,7 +54,7 @@ export const es: Messages = {
     unexpected: ({ message }) => `Algo salió mal: ${message}`,
   },
   status: {
-    ref: "referencia", exact: "enlazado", snapped: "ajustado", reconverted: "reconvertido",
+    ref: "referencia", custom: "personalizado", exact: "enlazado", snapped: "ajustado", reconverted: "reconvertido",
     default: "por defecto", manual: "elegido", unresolved: "sin resolver",
   },
   severity: { error: "error", warning: "advertencia", info: "info" },

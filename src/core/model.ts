@@ -17,6 +17,8 @@ export interface VarSnap {
   scopes: string[];
   value: VarValue;
   valuesByMode?: Record<string, VarValue>;
+  rawValue?: string;
+  rawByMode?: Record<string, string>;
 }
 
 export interface CollectionMeta {
@@ -27,6 +29,9 @@ export interface CollectionMeta {
   schemaVersion?: number;
   isDefault?: boolean;
   modes?: Partial<Record<ColorScheme, string>>;
+  prefersDark?: boolean;
+  depth?: 0 | 1;
+  noise?: 0 | 1;
 }
 
 export interface CollectionSnap {

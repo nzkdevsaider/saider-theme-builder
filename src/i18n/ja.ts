@@ -54,7 +54,7 @@ export const ja: Messages = {
     unexpected: ({ message }) => `問題が発生しました: ${message}`,
   },
   status: {
-    ref: "参照", exact: "一致", snapped: "近似", reconverted: "再変換",
+    ref: "参照", custom: "カスタム", exact: "一致", snapped: "近似", reconverted: "再変換",
     default: "デフォルト", manual: "手動", unresolved: "未解決",
   },
   severity: { error: "エラー", warning: "警告", info: "情報" },
