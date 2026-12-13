@@ -3,6 +3,7 @@ export interface ErrorParams {
   "missing-name": Record<string, never>;
   "system-unavailable": { system: string };
   "schema-newer": { version: number; supported: number };
+  "invalid-schema-version": { value: string };
   "broken-migration": { version: number };
   "no-system": Record<string, never>;
   "unknown-system": { system: string };

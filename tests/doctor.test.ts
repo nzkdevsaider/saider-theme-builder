@@ -111,6 +111,30 @@ describe("doctor · theme collection", () => {
     s.collections[1].meta = {};
     expect(diagnose(s)[0]).toMatchObject({ rule: "unmanaged-theme", fix: { type: "adopt-theme", name: "ocean" } });
   });
+  it("unmanaged collection with emoji-only or colliding name → safe unique slug", () => {
+    const s = healthySnapshot(["ocean"]);
+    s.collections.push(
+      { id: "c:emoji", name: "Theme / 🎨", modes: [{ modeId: "m1", name: "Mode 1" }], meta: {}, variableIds: [] },
+      { id: "c:dup-legacy", name: "Theme / Ocean", modes: [{ modeId: "m2", name: "Mode 1" }], meta: {}, variableIds: [] },
+    );
+    const adopted = diagnose(s).filter((i) => i.rule === "unmanaged-theme");
+    expect(adopted.find((i) => i.collectionId === "c:emoji")?.fix).toMatchObject({ type: "adopt-theme", name: "theme" });
+    expect(adopted.find((i) => i.collectionId === "c:dup-legacy")?.fix).toMatchObject({ type: "adopt-theme", name: "ocean-2" });
+  });
+  it("duplicate theme names → avoids colliding with already-taken suffixed names", () => {
+    const s = healthySnapshot(["ocean", "ocean-2"]);
+    s.collections.push({ ...s.collections[1], id: "c:ocean-dup", meta: { ...s.collections[1].meta, isDefault: false } });
+    const dup = diagnose(s).find((i) => i.rule === "duplicate-theme")!;
+    expect(dup.fix).toEqual({ type: "rename-theme", collectionId: "c:ocean-dup", name: "ocean-3" });
+  });
+  it("foreign alias resolving to a non-hex string for a color token → falls back to default ref instead of empty ref", () => {
+    const s = healthySnapshot();
+    s.collections.push({ id: "c:bad", name: "Bad", modes: [{ modeId: "m", name: "Mode 1" }], meta: {}, variableIds: ["bad:str"] });
+    s.variables["bad:str"] = { id: "bad:str", name: "NotColor", collectionId: "c:bad", type: "STRING", scopes: [], value: { kind: "literal", value: "not-a-hex" } };
+    themeVar(s, "ocean", "primary").value = { kind: "alias", targetId: "bad:str" };
+    const issue = diagnose(s).find((i) => i.rule === "foreign-alias")!;
+    expect(issue.fix).toMatchObject({ type: "relink", ref: "blue-600" });
+  });
   it("no default theme → mark the first one", () => {
     const s = healthySnapshot(["ocean", "sunset"]);
     s.collections[1].meta.isDefault = false;

@@ -19,11 +19,12 @@ export type MigrationStatus = "ok" | "newer" | "broken-chain";
 
 export interface MigrationResult {
   status: MigrationStatus;
-  values: Record<string, string>;
+  values: Record<string, unknown>;
   applied: { to: number; op: MigrationOp }[];
 }
 
 export function chain(from: number, migrations: Migration[], target: number): Migration[] | null {
+  if (!Number.isInteger(from) || from < 1) return null;
   const steps: Migration[] = [];
   for (let v = from; v < target; ) {
     const step = migrations.find((m) => m.from === v);
@@ -35,7 +36,7 @@ export function chain(from: number, migrations: Migration[], target: number): Mi
 }
 
 export function migrateValues(
-  input: Record<string, string>,
+  input: Record<string, unknown>,
   fromVersion: number,
   migrations: Migration[] = MIGRATIONS,
   target: number = SCHEMA_VERSION,

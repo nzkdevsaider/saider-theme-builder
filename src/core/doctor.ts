@@ -1,6 +1,7 @@
 import { contrastRatio, deltaE, parseHex } from "./color";
 import type { CollectionSnap, Snapshot, VarSnap } from "./model";
 import { THEME_PREFIX, themeCollectionName } from "./model";
+import { slugify } from "./parser";
 import { CONTRAST_PAIRS, SCHEMA, SCHEMA_VERSION, type TokenDef } from "./schema";
 import { getSystem, nearestPrimitive, parsePrimitiveVarName, primitiveVarName, resolveRef, scaleOf, type PrimitiveSystem, type TokenKind } from "./systems";
 
@@ -75,6 +76,19 @@ function resolveLiteral(s: Snapshot, v: VarSnap | undefined, depth = 0): string 
   return null;
 }
 
+function uniqueName(base: string, taken: Set<string>): string {
+  const clean = base || "theme";
+  if (!taken.has(clean)) {
+    taken.add(clean);
+    return clean;
+  }
+  let n = 2;
+  while (taken.has(`${clean}-${n}`)) n++;
+  const candidate = `${clean}-${n}`;
+  taken.add(candidate);
+  return candidate;
+}
+
 export function diagnose(s: Snapshot): Issue[] {
   const issues: Issue[] = [];
   let n = 0;
@@ -120,8 +134,9 @@ export function diagnose(s: Snapshot): Issue[] {
     if (drift) push({ rule: "system-drift", severity: "warning", collectionId: sysCol.id, params: { count: drift, system: sys.label }, fix: { type: "repair-system", system: sys.id } });
   }
 
+  const takenNames = new Set(managedThemes.map((c) => c.meta.theme ?? "").filter(Boolean));
   for (const c of legacyThemes) {
-    const name = c.name.slice(THEME_PREFIX.length).trim().toLowerCase();
+    const name = uniqueName(slugify(c.name.slice(THEME_PREFIX.length)), takenNames);
     push({ rule: "unmanaged-theme", severity: "warning", collectionId: c.id, theme: name, params: { collection: c.name }, fix: { type: "adopt-theme", collectionId: c.id, name, system: systemId } });
   }
 
@@ -131,7 +146,10 @@ export function diagnose(s: Snapshot): Issue[] {
     names.set(t, [...(names.get(t) ?? []), c]);
   }
   for (const [t, cols] of names) {
-    cols.slice(1).forEach((c, i) => push({ rule: "duplicate-theme", severity: "error", collectionId: c.id, theme: t, params: { theme: t }, fix: { type: "rename-theme", collectionId: c.id, name: `${t}-${i + 2}` } }));
+    cols.slice(1).forEach((c) => {
+      const next = uniqueName(t, takenNames);
+      push({ rule: "duplicate-theme", severity: "error", collectionId: c.id, theme: t, params: { theme: t }, fix: { type: "rename-theme", collectionId: c.id, name: next } });
+    });
   }
 
   const editable: CollectionSnap[] = [];
@@ -203,13 +221,18 @@ function diagnoseTheme(
     }
 
     const relink = (ref: string) => ({ type: "relink" as const, variableId: v!.id, kind: def.kind, ref });
-    const nearest = (val: string | number) => nearestPrimitive(sys, def.kind, val, deltaE).ref;
+    const nearest = (val: string | number) => {
+      const parsed = def.kind === "color" ? parseHex(String(val)) : Number(val);
+      if (parsed === null || (typeof parsed === "number" && !Number.isFinite(parsed))) return defRef(def);
+      const hit = nearestPrimitive(sys, def.kind, parsed, deltaE);
+      return hit.ref || defRef(def);
+    };
 
     if (v.value.kind === "none") {
       push({ ...tok, rule: "empty-value", severity: "error", params: { name: def.figmaName }, fix: relink(defRef(def)) });
     } else if (v.value.kind === "literal") {
       const lit = v.value.value;
-      const ref = typeof lit === "boolean" ? defRef(def) : nearest(def.kind === "color" ? parseHex(String(lit)) ?? String(lit) : Number(lit));
+      const ref = typeof lit === "boolean" ? defRef(def) : nearest(lit);
       push({ ...tok, rule: "literal-value", severity: "error", params: { name: def.figmaName, value: String(lit) }, fix: relink(ref) });
     } else {
       const target = s.variables[v.value.targetId];

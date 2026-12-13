@@ -31,6 +31,7 @@ const errors: ErrorMessages = {
   "missing-name": () => 'The "name" field with the theme name is missing.',
   "system-unavailable": ({ system }) => `The project system (${system}) is not available in this version of the plugin.`,
   "schema-newer": ({ version, supported }) => `The theme uses version ${version} of the format and this plugin only knows up to ${supported}. Update the plugin.`,
+  "invalid-schema-version": ({ value }) => `Invalid format version ("${value}"). Expected a positive integer.`,
   "broken-migration": ({ version }) => `There is no migration path from version ${version} of the format.`,
   "no-system": () => "No system is installed.",
   "unknown-system": ({ system }) => `Unknown system: ${system}.`,

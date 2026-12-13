@@ -31,6 +31,7 @@ export const es: Messages = {
     "missing-name": () => 'Falta el campo "name" con el nombre del tema.',
     "system-unavailable": ({ system }) => `El sistema del proyecto (${system}) no está disponible en esta versión del plugin.`,
     "schema-newer": ({ version, supported }) => `El tema usa la versión ${version} del formato y este plugin solo conoce hasta la ${supported}. Actualiza el plugin.`,
+    "invalid-schema-version": ({ value }) => `Versión del formato inválida ("${value}"). Se espera un entero positivo.`,
     "broken-migration": ({ version }) => `No hay una ruta de migración desde la versión ${version} del formato.`,
     "no-system": () => "No hay un sistema instalado.",
     "unknown-system": ({ system }) => `Sistema desconocido: ${system}.`,

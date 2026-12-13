@@ -20,6 +20,13 @@ describe("planImport · validation", () => {
     expect(p.ok).toBe(false);
     expect(p.errors).toContainEqual({ code: "schema-newer", params: { version: 99, supported: 1 } });
   });
+  it("rejects non-integer, non-positive, or non-numeric $saider versions", () => {
+    for (const bad of ["v1", null, 0, -1, 1.5, true, ""]) {
+      const p = planImport({ $saider: bad, name: "x" }, "tailwind");
+      expect(p.ok).toBe(false);
+      expect(p.errors).toContainEqual({ code: "invalid-schema-version", params: { value: String(bad) } });
+    }
+  });
   it("silently ignores retired keys and reports unknown ones", () => {
     const p = planImport({ name: "x", "color-scheme": "dark", depth: 1, foo: "bar" }, "tailwind");
     expect(p.unknownKeys).toEqual(["foo"]);

@@ -31,6 +31,7 @@ export const ja: Messages = {
     "missing-name": () => "テーマ名を指定する「name」フィールドがありません。",
     "system-unavailable": ({ system }) => `プロジェクトのシステム（${system}）は、このバージョンのプラグインでは使えません。`,
     "schema-newer": ({ version, supported }) => `このテーマはフォーマットのバージョン ${version} を使っていますが、このプラグインが対応しているのは ${supported} までです。プラグインを更新してください。`,
+    "invalid-schema-version": ({ value }) => `フォーマットのバージョン（「${value}」）が無効です。正の整数を指定してください。`,
     "broken-migration": ({ version }) => `フォーマットのバージョン ${version} からの移行手順がありません。`,
     "no-system": () => "システムがインストールされていません。",
     "unknown-system": ({ system }) => `不明なシステムです: ${system}`,

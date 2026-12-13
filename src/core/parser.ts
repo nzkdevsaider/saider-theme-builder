@@ -119,25 +119,42 @@ export function planImport(raw: string | Record<string, unknown>, projectSystem:
   const name = typeof data.name === "string" ? slugify(data.name) : "";
   if (!name) errors.push(appError("missing-name", {}));
 
-  const version = data.$saider === undefined ? SCHEMA_VERSION : Number(data.$saider);
-  const values: Record<string, string> = {};
-  for (const [k, v] of Object.entries(data)) if (!RESERVED.has(k) && !RETIRED.has(k)) values[k] = v as string;
+  const rawVersion = data.$saider;
+  const parsedVersion =
+    rawVersion === undefined
+      ? SCHEMA_VERSION
+      : typeof rawVersion === "number" || (typeof rawVersion === "string" && rawVersion.trim() !== "")
+        ? Number(rawVersion)
+        : Number.NaN;
+  const validVersion = Number.isInteger(parsedVersion) && parsedVersion >= 1;
+  const version = validVersion ? parsedVersion : SCHEMA_VERSION;
 
-  const mig = migrateValues(values, version);
-  if (mig.status === "newer") errors.push(appError("schema-newer", { version, supported: SCHEMA_VERSION }));
-  if (mig.status === "broken-chain") errors.push(appError("broken-migration", { version }));
+  const values: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(data)) if (!RESERVED.has(k) && !RETIRED.has(k)) values[k] = v;
+
+  let migValues: Record<string, unknown> = values;
+  let appliedMigrations: MigrationOp[] = [];
+  if (!validVersion) {
+    errors.push(appError("invalid-schema-version", { value: String(rawVersion) }));
+  } else {
+    const mig = migrateValues(values, version);
+    if (mig.status === "newer") errors.push(appError("schema-newer", { version, supported: SCHEMA_VERSION }));
+    if (mig.status === "broken-chain") errors.push(appError("broken-migration", { version }));
+    migValues = mig.values;
+    appliedMigrations = mig.applied.map((a) => a.op);
+  }
 
   const sourceSystem = typeof data.system === "string" && data.system ? data.system.toLowerCase() : projectSystem;
   const reconvert = sourceSystem !== projectSystem;
   const source = getSystem(sourceSystem);
 
   const known = new Set(SCHEMA.tokens.map((t) => t.key));
-  const unknownKeys = Object.keys(mig.values).filter((k) => !known.has(k));
-  const rows = SCHEMA.tokens.map((def) => resolveRow(def, mig.values[def.key], target, source, reconvert));
+  const unknownKeys = Object.keys(migValues).filter((k) => !known.has(k));
+  const rows = SCHEMA.tokens.map((def) => resolveRow(def, migValues[def.key], target, source, reconvert));
 
   return finalize({
     ...empty, errors, name, sourceSystem, needsReconversion: reconvert, schemaVersionIn: version,
-    migrations: mig.applied.map((a) => a.op), unknownKeys, rows,
+    migrations: appliedMigrations, unknownKeys, rows,
   });
 }
 
