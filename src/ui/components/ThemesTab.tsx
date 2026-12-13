@@ -1,7 +1,8 @@
+import { useState } from "preact/hooks";
 import { toCss } from "../../core/exporter";
 import type { ThemeInfo } from "../../core/themes";
 import type { PrimitiveSystem } from "../../core/systems";
-import { copy, download } from "../bridge";
+import { copy, download, notify } from "../bridge";
 import { useT } from "../i18n";
 import { ThemeStrip } from "./Preview";
 
@@ -12,6 +13,7 @@ export function ThemesTab({ themes, sys, issuesByTheme, onOpen, onImport, onNew,
   onOpen: (id: string) => void; onImport: () => void; onNew: () => void; onGoSystem: () => void;
 }) {
   const t = useT();
+  const [copied, setCopied] = useState(false);
   if (!sys) {
     return (
       <div class="empty">
@@ -37,7 +39,8 @@ export function ThemesTab({ themes, sys, issuesByTheme, onOpen, onImport, onNew,
         </div>
       ) : (
         themes.map((th) => (
-          <div key={th.collectionId} class="row" tabIndex={0} role="button" onClick={() => onOpen(th.collectionId)} onKeyDown={(e) => e.key === "Enter" && onOpen(th.collectionId)}>
+          <div key={th.collectionId} class="row" tabIndex={0} role="button" onClick={() => onOpen(th.collectionId)}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(th.collectionId); } }}>
             <ThemeStrip values={valuesOf(th)} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div class="name">{th.name}</div>
@@ -57,7 +60,9 @@ export function ThemesTab({ themes, sys, issuesByTheme, onOpen, onImport, onNew,
           <p class="label">{t.themes.exportLabel}</p>
           <div class="toolbar">
             <button onClick={() => download("saider-themes.css", toCss(themes), "text/css")}>{t.themes.downloadCss}</button>
-            <button onClick={() => copy(toCss(themes))}>{t.themes.copyCss}</button>
+            <button onClick={() => copy(toCss(themes)).then(() => { setCopied(true); notify(t.themes.cssCopied); setTimeout(() => setCopied(false), 1800); })}>
+              {copied ? t.themes.cssCopied : t.themes.copyCss}
+            </button>
           </div>
         </div>
       )}

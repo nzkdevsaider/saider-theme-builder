@@ -68,8 +68,8 @@ export function ImportView({ sys, initialText, title, onDone, onCancel }: {
       <div class="head">
         <button class="ghost" onClick={onCancel} aria-label={t.common.back}>←</button>
         <h2>{title}</h2>
-        <label>
-          <input type="file" accept=".json,application/json" onChange={onFile} style={{ display: "none" }} />
+        <label class="file-upload">
+          <input type="file" class="sr-only" accept=".json,application/json" onChange={onFile} />
           <span class="muted" style={{ cursor: "pointer", textDecoration: "underline" }}>{t.import.uploadFile}</span>
         </label>
       </div>

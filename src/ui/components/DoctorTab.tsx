@@ -23,12 +23,18 @@ export function DoctorTab({ issues }: { issues: Issue[] }) {
     finally { setBusy(false); }
   };
 
+  const recheck = () => {
+    setError(null);
+    send({ type: "refresh" }).catch((e) => setError(errorMessage(t, e)));
+  };
+
   if (!issues.length) {
     return (
       <div class="empty">
         <h3>{t.doctor.allGoodTitle}</h3>
         <p class="muted">{t.doctor.allGoodBody}</p>
-        <button onClick={() => send({ type: "refresh" })}>{t.doctor.recheck}</button>
+        {error && <div class="banner error">{error}</div>}
+        <button onClick={recheck}>{t.doctor.recheck}</button>
       </div>
     );
   }
@@ -40,7 +46,7 @@ export function DoctorTab({ issues }: { issues: Issue[] }) {
     <div>
       <div class="section toolbar">
         <span class="grow muted">{t.doctor.findings(issues.length)}</span>
-        <button onClick={() => send({ type: "refresh" })} disabled={busy}>{t.doctor.check}</button>
+        <button onClick={recheck} disabled={busy}>{t.doctor.check}</button>
         <button class="primary" disabled={!safe.length || busy} onClick={() => apply(safe)}>{t.doctor.fixSafe(safe.length)}</button>
       </div>
       {error && <div class="section"><div class="banner error" style={{ whiteSpace: "pre-line" }}>{error}</div></div>}

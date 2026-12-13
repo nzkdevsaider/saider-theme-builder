@@ -88,6 +88,7 @@ export const en = {
     exportLabel: "Export every theme as CSS variables",
     downloadCss: "Download CSS",
     copyCss: "Copy CSS",
+    cssCopied: "CSS copied",
   },
   edit: {
     save: (n: number) => (n ? `Save ${n}` : "Save"),

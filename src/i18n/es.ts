@@ -80,6 +80,7 @@ export const es: Messages = {
     exportLabel: "Exportar todos los temas como variables CSS",
     downloadCss: "Descargar CSS",
     copyCss: "Copiar CSS",
+    cssCopied: "CSS copiado",
   },
   edit: {
     save: (n) => (n ? `Guardar ${n}` : "Guardar"),

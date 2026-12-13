@@ -1,4 +1,4 @@
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { toSaiderJson } from "../../core/exporter";
 import { tokenByKey } from "../../core/schema";
 import { resolveRef, type PrimitiveSystem } from "../../core/systems";
@@ -15,12 +15,29 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
 }) {
   const t = useT();
   const initial = useMemo(() => Object.fromEntries(Object.entries(theme.values).map(([k, v]) => [k, v.ref ?? ""])), [theme]);
+  const prevInitial = useRef(initial);
   const [draft, setDraft] = useState<Record<string, string>>(initial);
   const [open, setOpen] = useState<string | null>(null);
   const [name, setName] = useState(theme.name);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setName(theme.name);
+  }, [theme.name]);
+
+  useEffect(() => {
+    const prev = prevInitial.current;
+    prevInitial.current = initial;
+    setDraft((cur) => {
+      const next = { ...cur };
+      for (const [k, v] of Object.entries(initial)) {
+        if (cur[k] === prev[k] || !(k in cur)) next[k] = v;
+      }
+      return next;
+    });
+  }, [initial]);
 
   const changed = Object.keys(draft).filter((k) => draft[k] && draft[k] !== initial[k]);
   const values = useMemo(() => {

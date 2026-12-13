@@ -24,10 +24,14 @@ function App() {
   const [picked, setPicked] = useState<Locale | null>(null);
 
   useEffect(() => {
-    subscribe(setState, setFatal);
-    const onFocus = () => send({ type: "refresh" }).catch(() => undefined);
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    const unsubscribe = subscribe(setState, setFatal);
+    const refresh = () => send({ type: "refresh" }).catch(() => undefined);
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("focus", refresh);
+    };
   }, []);
 
   const locale = picked ?? state?.locale ?? detectLocale(navigator.languages ?? [navigator.language]);
@@ -78,7 +82,7 @@ function App() {
               onDone={() => setView({ kind: "list" })} onCancel={() => setView({ kind: "list" })} />
           )}
           {tab === "themes" && editing && sys && (
-            <EditView key={editing.collectionId + JSON.stringify(editing.values)} theme={editing} sys={sys}
+            <EditView key={editing.collectionId} theme={editing} sys={sys}
               onBack={() => setView({ kind: "list" })}
               onDuplicate={(text) => setView({ kind: "import", text, title: "duplicateTitle" })} />
           )}

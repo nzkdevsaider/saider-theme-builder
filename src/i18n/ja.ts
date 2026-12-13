@@ -80,6 +80,7 @@ export const ja: Messages = {
     exportLabel: "すべてのテーマを CSS 変数として書き出す",
     downloadCss: "CSS をダウンロード",
     copyCss: "CSS をコピー",
+    cssCopied: "CSS をコピーしました",
   },
   edit: {
     save: (n) => (n ? `保存（${n}）` : "保存"),
