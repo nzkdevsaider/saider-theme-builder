@@ -9,7 +9,6 @@ const sampleState: PluginState = {
   locale: "en",
   themes: [],
   issues: [],
-  foreignCollections: 0,
 };
 
 describe("ui bridge", () => {

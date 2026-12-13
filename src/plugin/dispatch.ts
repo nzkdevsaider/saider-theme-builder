@@ -20,7 +20,6 @@ export async function buildPluginState(repo: Repository, locale: Locale | null):
     locale,
     themes: readThemes(snapshot),
     issues: diagnose(snapshot),
-    foreignCollections: snapshot.collections.filter((c) => !c.meta.kind).length,
   };
 }
 

@@ -295,11 +295,3 @@ export const TAILWIND_SPACING: Record<string, number> = {
   "2.5": 10,
   "3.5": 14
 };
-
-export const TAILWIND_SCREENS: Record<string, number> = {
-  "sm": 640,
-  "md": 768,
-  "lg": 1024,
-  "xl": 1280,
-  "2xl": 1536
-};

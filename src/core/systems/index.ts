@@ -1,4 +1,4 @@
-import { TAILWIND_COLORS, TAILWIND_RADIUS, TAILWIND_SPACING, TAILWIND_SCREENS } from "./tailwind.data";
+import { TAILWIND_COLORS, TAILWIND_RADIUS, TAILWIND_SPACING } from "./tailwind.data";
 
 export type TokenKind = "color" | "radius" | "size";
 
@@ -9,7 +9,6 @@ export interface PrimitiveSystem {
   colors: Record<string, string>;
   radius: Record<string, number>;
   spacing: Record<string, number>;
-  screens: Record<string, number>;
 }
 
 export const SYSTEMS: Record<string, PrimitiveSystem> = {
@@ -20,7 +19,6 @@ export const SYSTEMS: Record<string, PrimitiveSystem> = {
     colors: TAILWIND_COLORS,
     radius: TAILWIND_RADIUS,
     spacing: TAILWIND_SPACING,
-    screens: TAILWIND_SCREENS,
   },
 };
 

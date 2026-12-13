@@ -5,9 +5,9 @@
   "description": "Figma plugin to install a primitive system and manage themes as variable collections.",
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "dev": "node scripts/build.mjs --watch",
-    "harness": "node scripts/build.mjs --harness",
+    "build": "bun scripts/build.mjs",
+    "dev": "bun scripts/build.mjs --watch",
+    "harness": "bun scripts/build.mjs --harness",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",

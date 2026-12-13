@@ -32,7 +32,6 @@ export interface PluginState {
   locale: Locale | null;
   themes: ThemeInfo[];
   issues: Issue[];
-  foreignCollections: number;
 }
 
 export interface Envelope {
