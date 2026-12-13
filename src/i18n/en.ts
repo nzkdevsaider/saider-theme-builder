@@ -111,6 +111,12 @@ export const en = {
     deleteTheme: "Delete theme",
     saved: "Changes saved",
     jsonCopied: "JSON copied",
+    options: "Options",
+    prefersDark: "Prefer on dark OS",
+    depth: "Depth",
+    noise: "Noise",
+    typography: "Typography",
+    fontPlaceholder: "e.g. Inter",
   },
   modes: {
     light: "Light",

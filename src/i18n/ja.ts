@@ -103,6 +103,12 @@ export const ja: Messages = {
     deleteTheme: "テーマを削除",
     saved: "変更を保存しました",
     jsonCopied: "JSON をコピーしました",
+    options: "オプション",
+    prefersDark: "OS ダーク時に優先",
+    depth: "奥行き (depth)",
+    noise: "ノイズ (noise)",
+    typography: "タイポグラフィ",
+    fontPlaceholder: "例: Inter",
   },
   modes: {
     light: "Light",

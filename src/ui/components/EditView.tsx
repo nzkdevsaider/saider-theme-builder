@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { generateCounterpart } from "../../core/counterpart";
 import { toSaiderJson } from "../../core/exporter";
 import { oppositeScheme, type ColorScheme } from "../../core/model";
-import { tokenByKey } from "../../core/schema";
+import { FONT_TOKENS, tokenByKey, type FontKey } from "../../core/schema";
 import { resolveRef, type PrimitiveSystem } from "../../core/systems";
 import type { ThemeInfo, ThemeValue } from "../../core/themes";
 import { errorMessage } from "../../i18n";
@@ -35,6 +35,7 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
   const [drafts, setDrafts] = useState<Partial<Record<ColorScheme, Record<string, string>>>>(initialByScheme);
   const [open, setOpen] = useState<string | null>(null);
   const [name, setName] = useState(theme.name);
+  const [fonts, setFonts] = useState<Partial<Record<FontKey, string>>>(theme.fonts);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [addingMode, setAddingMode] = useState(false);
   const [confirmRemoveMode, setConfirmRemoveMode] = useState(false);
@@ -43,6 +44,7 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { setName(theme.name); }, [theme.name]);
+  useEffect(() => { setFonts(theme.fonts); }, [theme.fonts]);
 
   useEffect(() => {
     const prev = prevInitial.current;
@@ -132,6 +134,15 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
     });
   };
 
+  const updateMeta = (patch: { prefersDark?: boolean; depth?: 0 | 1; noise?: 0 | 1; fonts?: Partial<Record<FontKey, string>> }) =>
+    act(() => send({ type: "update-theme-meta", id: theme.collectionId, ...patch }));
+
+  const saveFont = (key: FontKey) => {
+    const next = (fonts[key] ?? "").trim();
+    const current = (theme.fonts[key] ?? "").trim();
+    if (next !== current) updateMeta({ fonts: { [key]: next } });
+  };
+
   const json = () => toSaiderJson(theme, sys.id);
 
   return (
@@ -214,6 +225,47 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
           onBlur={rename} onKeyDown={(e) => e.key === "Enter" && rename()} aria-label={t.edit.nameAria} />
       </div>
 
+      <div class="section">
+        <p class="label">{t.edit.options}</p>
+        <div class="toggle-row">
+          <label class="toggle-item">
+            <input type="checkbox" checked={theme.prefersDark} disabled={theme.readOnly || busy}
+              onChange={(e) => updateMeta({ prefersDark: (e.target as HTMLInputElement).checked })} />
+            {t.edit.prefersDark}
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" checked={theme.depth === 1} disabled={theme.readOnly || busy}
+              onChange={(e) => updateMeta({ depth: (e.target as HTMLInputElement).checked ? 1 : 0 })} />
+            {t.edit.depth}
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" checked={theme.noise === 1} disabled={theme.readOnly || busy}
+              onChange={(e) => updateMeta({ noise: (e.target as HTMLInputElement).checked ? 1 : 0 })} />
+            {t.edit.noise}
+          </label>
+        </div>
+      </div>
+
+      <div class="section">
+        <p class="label">{t.edit.typography}</p>
+        <table class="report">
+          <tbody>
+            {FONT_TOKENS.map((f) => (
+              <tr key={f.key}>
+                <td class="key">{f.key}</td>
+                <td>
+                  <input type="text" class="font-input" value={fonts[f.key] ?? ""} placeholder={t.edit.fontPlaceholder}
+                    disabled={theme.readOnly} aria-label={f.key}
+                    onInput={(e) => setFonts((cur) => ({ ...cur, [f.key]: (e.target as HTMLInputElement).value }))}
+                    onBlur={() => saveFont(f.key)}
+                    onKeyDown={(e) => e.key === "Enter" && saveFont(f.key)} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
       {TOKEN_GROUPS.map((g) => (
         <div class="section" key={g.group}>
           <p class="label">{t.groups[g.group]}</p>
@@ -230,6 +282,12 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
                       {ref ? (
                         <span class="chip">{hex && <span class="sw" style={{ background: hex }} />}{ref}
                           {def.kind !== "color" && <span class="faint">{String(values[k])}px</span>}
+                        </span>
+                      ) : currentThemeValues[k]?.raw ? (
+                        <span class="chip">
+                          {def.kind === "color" && typeof values[k] === "string" && <span class="sw" style={{ background: String(values[k]) }} />}
+                          {currentThemeValues[k].raw}
+                          <span class="status custom">{t.status.custom}</span>
                         </span>
                       ) : <span class="status unresolved">{t.edit.noPrimitive}</span>}
                       {ref !== currentInitial[k] && <span class="faint"> · {t.edit.edited}</span>}

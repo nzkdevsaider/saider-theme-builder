@@ -103,6 +103,12 @@ export const es: Messages = {
     deleteTheme: "Eliminar tema",
     saved: "Cambios guardados",
     jsonCopied: "JSON copiado",
+    options: "Opciones",
+    prefersDark: "Preferir en SO oscuro",
+    depth: "Relieve (depth)",
+    noise: "Textura (noise)",
+    typography: "Tipografía",
+    fontPlaceholder: "ej. Inter",
   },
   modes: {
     light: "Light",

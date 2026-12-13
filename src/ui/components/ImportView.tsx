@@ -10,6 +10,15 @@ import { Picker } from "./Picker";
 import { Preview } from "./Preview";
 
 function Value({ row, sys }: { row: ImportRow; sys: PrimitiveSystem }) {
+  if (row.status === "custom") {
+    const bg = row.kind === "color" && typeof row.value === "string" ? row.value : undefined;
+    return (
+      <span class="chip">
+        {bg && <span class="sw" style={{ background: bg }} />}
+        {row.raw ?? String(row.value)}
+      </span>
+    );
+  }
   if (!row.ref) return <span class="faint">—</span>;
   return (
     <span class="chip">
@@ -144,6 +153,14 @@ export function ImportView({ sys, initialText, title, onDone, onCancel }: {
                   </div>
                 </div>
                 <Preview values={previewValues(activeRows)} />
+                {(plan.prefersDark || plan.depth === 1 || plan.noise === 1 || Object.keys(plan.fonts).length > 0) && (
+                  <div class="toolbar" style={{ flexWrap: "wrap", gap: "4px", marginTop: "8px" }}>
+                    {plan.prefersDark && <span class="pill">prefers-dark</span>}
+                    {plan.depth === 1 && <span class="pill">depth: 1</span>}
+                    {plan.noise === 1 && <span class="pill">noise: 1</span>}
+                    {Object.entries(plan.fonts).map(([k, v]) => <span key={k} class="pill">{k}: {v}</span>)}
+                  </div>
+                )}
               </div>
 
               <div class="section">
