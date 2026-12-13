@@ -51,12 +51,15 @@ describe("issueCounts", () => {
 
 describe("needsAttention", () => {
   it("only flags snapped, reconverted, default or unresolved rows", () => {
-    const p = planImport({ name: "x", "base-100": "#ffffff", primary: "#6d28d8", secondary: "nope-1", accent: "teal-400" }, "tailwind");
+    const p = planImport({ name: "x", system: "radix", "base-100": "#ffffff", primary: "#6d28d8", secondary: "nope-1" }, "tailwind");
     const by = (k: string) => needsAttention(p.rows.find((r) => r.key === k)!);
     expect(by("base-100")).toBe(false);
-    expect(by("accent")).toBe(false);
     expect(by("primary")).toBe(true);
     expect(by("secondary")).toBe(true);
     expect(by("neutral")).toBe(true);
+
+    const hybrid = planImport({ name: "h", accent: "teal-400", primary: "oklch(0.5 0.2 260)" }, "tailwind");
+    expect(needsAttention(hybrid.rows.find((r) => r.key === "accent")!)).toBe(false);
+    expect(needsAttention(hybrid.rows.find((r) => r.key === "primary")!)).toBe(false);
   });
 });

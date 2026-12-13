@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { FakeFigma } from "./fake-figma";
 import { Repository } from "../src/plugin/repository";
 import { diagnose, type Issue } from "../src/core/doctor";
+import { toCss, toSaiderJson } from "../src/core/exporter";
 import { readThemes } from "../src/core/themes";
 import { planImport } from "../src/core/parser";
 
@@ -40,7 +41,7 @@ describe("themes", () => {
   beforeEach(async () => { await repo.installSystem("tailwind"); });
 
   it("creates a theme from a plan: aliases to primitives, first theme as default, healthy file", async () => {
-    const id = await repo.createTheme(plan({ name: "ocean", primary: "sky-700", "radius-field": 8 }));
+    const id = await repo.createTheme(plan({ name: "ocean", primary: "sky-700", "radius-field": "lg" }));
     const s = await repo.snapshot();
     const [t] = readThemes(s);
     expect(t).toMatchObject({ collectionId: id, name: "ocean", isDefault: true });
@@ -178,6 +179,57 @@ describe("themes", () => {
       detail: { code: "mode-limit" },
     });
     expect(readThemes(await repo.snapshot())[0].schemes).toEqual(["light"]);
+  });
+
+  it("persists hybrid custom tokens, fonts, and DaisyUI v5 metadata losslessly and updates them via updateThemeMeta", async () => {
+    const id = await repo.createTheme(plan({
+      name: "ukiyo",
+      "color-scheme": "light",
+      "prefers-dark": true,
+      depth: 1,
+      noise: 1,
+      "font-display": "Plus Jakarta Sans",
+      "font-sans": "Inter",
+      "base-100": "stone-100",
+      primary: "oklch(0.45 0.18 260)",
+      "radius-box": "0.6rem",
+      accent: "var(--brand-accent)",
+    }));
+
+    let snap = await repo.snapshot();
+    expect(diagnose(snap)).toEqual([]);
+    let [t] = readThemes(snap);
+    expect(t).toMatchObject({
+      name: "ukiyo",
+      prefersDark: true,
+      depth: 1,
+      noise: 1,
+      fonts: { "font-display": "Plus Jakarta Sans", "font-sans": "Inter" },
+    });
+    expect(t.values["base-100"].ref).toBe("stone-100");
+    expect(t.values.primary.raw).toBe("oklch(0.45 0.18 260)");
+    expect(t.values["radius-box"].raw).toBe("0.6rem");
+    expect(t.values.accent.raw).toBe("var(--brand-accent)");
+
+    const exportedJson = JSON.parse(toSaiderJson(t, "tailwind"));
+    expect(exportedJson.primary).toBe("oklch(0.45 0.18 260)");
+    expect(exportedJson["radius-box"]).toBe("0.6rem");
+    expect(exportedJson.accent).toBe("var(--brand-accent)");
+    expect(exportedJson["font-display"]).toBe("Plus Jakarta Sans");
+
+    const css = toCss([t]);
+    expect(css).toContain("--color-primary: oklch(0.45 0.18 260);");
+    expect(css).toContain("--font-display: Plus Jakarta Sans;");
+    expect(css).toContain("--depth: 1;");
+    expect(css).toContain("--noise: 1;");
+
+    await repo.updateThemeMeta(id, { prefersDark: false, depth: 0, fonts: { "font-sans": "", "font-mono": "JetBrains Mono" } });
+    snap = await repo.snapshot();
+    expect(diagnose(snap)).toEqual([]);
+    [t] = readThemes(snap);
+    expect(t.prefersDark).toBe(false);
+    expect(t.depth).toBe(0);
+    expect(t.fonts).toEqual({ "font-display": "Plus Jakarta Sans", "font-mono": "JetBrains Mono" });
   });
 });
 

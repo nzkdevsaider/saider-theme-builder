@@ -4,12 +4,13 @@ import { fail, toAppError } from "../core/errors";
 import { collapseOps } from "../core/migrations";
 import { modeLabel, systemCollectionName, themeCollectionName, type CollectionMeta, type ColorScheme, type Snapshot, type VarType, type VarValue } from "../core/model";
 import { slugify, type ImportPlan } from "../core/parser";
-import { defaultRef, figmaNameOf, SCHEMA, SCHEMA_VERSION, tokenByKey, type TokenDef } from "../core/schema";
+import { defaultRef, figmaNameOf, FONT_TOKENS, SCHEMA, SCHEMA_VERSION, tokenByKey, type FontKey, type TokenDef } from "../core/schema";
 import { getSystem, primitiveVarName, resolveRef, scaleOf, type PrimitiveSystem, type TokenKind } from "../core/systems";
 import { planSystemMigration } from "../core/system-migration";
 import type { FixReport } from "./messages";
 
 const META_KEY = "saider";
+const RAW_KEY = "saider.raw";
 const ROOT_SYSTEM_KEY = "saider.system";
 
 export interface FigmaLike {
@@ -24,6 +25,18 @@ const readMeta = (c: VariableCollection): CollectionMeta => {
   try { return JSON.parse(c.getPluginData(META_KEY) || "{}"); } catch { return {}; }
 };
 const writeMeta = (c: VariableCollection, meta: CollectionMeta) => c.setPluginData(META_KEY, JSON.stringify(meta));
+const readRawMap = (v: Variable): Record<string, string> => {
+  try {
+    const parsed = JSON.parse(v.getPluginData(RAW_KEY) || "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch { return {}; }
+};
+const writeRawForMode = (v: Variable, modeId: string, raw: string | undefined) => {
+  const map = readRawMap(v);
+  if (raw === undefined) delete map[modeId];
+  else map[modeId] = raw;
+  v.setPluginData(RAW_KEY, Object.keys(map).length ? JSON.stringify(map) : "");
+};
 const typeOf = (kind: TokenKind): VariableResolvedDataType => (kind === "color" ? "COLOR" : "FLOAT");
 
 function toVarValue(raw: VariableValue | undefined): VarValue {
@@ -57,10 +70,13 @@ export class Repository {
       const valuesByMode: Record<string, VarValue> = {};
       for (const m of modeIds) valuesByMode[m] = toVarValue(v.valuesByMode[m]);
       const firstMode = modeIds[0];
+      const rawByMode = readRawMap(v);
+      const hasRaw = Object.keys(rawByMode).length > 0;
       variables[v.id] = {
         id: v.id, name: v.name, collectionId: v.variableCollectionId, type: v.resolvedType as VarType,
         scopes: [...v.scopes], value: firstMode ? valuesByMode[firstMode] : { kind: "none" },
         valuesByMode,
+        ...(hasRaw ? { rawValue: firstMode ? rawByMode[firstMode] : undefined, rawByMode } : {}),
       };
     }
     return {
@@ -223,16 +239,23 @@ export class Repository {
     if (prims.sys.id !== plan.targetSystem) fail("plan-system-mismatch", { plan: plan.targetSystem, project: prims.sys.id });
     await this.assertNameFree(plan.name);
 
-    const resolvedByScheme = new Map<ColorScheme, Map<string, { def: TokenDef; target: Variable }>>();
+    type PlannedEntry = { def: TokenDef; target?: Variable; literal?: VariableValue; raw?: string };
+    const resolvedByScheme = new Map<ColorScheme, Map<string, PlannedEntry>>();
     for (const scheme of plan.schemes) {
       const rows = plan.modes[scheme];
       if (!rows || !rows.length) fail("plan-invalid", {});
-      const map = new Map<string, { def: TokenDef; target: Variable }>();
+      const map = new Map<string, PlannedEntry>();
       for (const row of rows) {
         const def = tokenByKey(row.key);
         if (!def) fail("unknown-token", { key: row.key });
-        if (!row.ref) fail("plan-invalid", {});
-        map.set(def.key, { def, target: this.resolvePrimitive(prims, def.kind, row.ref) });
+        if (row.ref) {
+          map.set(def.key, { def, target: this.resolvePrimitive(prims, def.kind, row.ref), raw: row.raw });
+        } else if (row.status === "custom" && row.value !== undefined) {
+          const literal: VariableValue = def.kind === "color" ? hexToFigmaRgb(String(row.value)) : Number(row.value);
+          map.set(def.key, { def, literal, raw: row.raw ?? String(row.value) });
+        } else {
+          fail("plan-invalid", {});
+        }
       }
       resolvedByScheme.set(scheme, map);
     }
@@ -259,17 +282,34 @@ export class Repository {
       schemaVersion: SCHEMA_VERSION,
       isDefault: !hasDefault,
       modes: modeIds,
+      prefersDark: !!plan.prefersDark,
+      depth: plan.depth === 1 ? 1 : 0,
+      noise: plan.noise === 1 ? 1 : 0,
     });
 
+    const applyEntry = (v: Variable, modeId: string, entry: PlannedEntry) => {
+      const val = entry.target ? this.api.variables.createVariableAlias(entry.target) : entry.literal!;
+      v.setValueForMode(modeId, val);
+      if (entry.raw !== undefined) writeRawForMode(v, modeId, entry.raw);
+    };
+
     const firstEntries = resolvedByScheme.get(firstScheme)!;
-    for (const [key, { def, target }] of firstEntries) {
-      const v = this.api.variables.createVariable(def.figmaName, col, typeOf(def.kind));
-      v.setValueForMode(modeIds[firstScheme]!, this.api.variables.createVariableAlias(target));
+    for (const [key, entry] of firstEntries) {
+      const v = this.api.variables.createVariable(entry.def.figmaName, col, typeOf(entry.def.kind));
+      applyEntry(v, modeIds[firstScheme]!, entry);
       for (const scheme of plan.schemes.slice(1)) {
         const other = resolvedByScheme.get(scheme)!.get(key);
-        if (other) v.setValueForMode(modeIds[scheme]!, this.api.variables.createVariableAlias(other.target));
+        if (other) applyEntry(v, modeIds[scheme]!, other);
       }
-      v.scopes = [...def.scopes] as VariableScope[];
+      v.scopes = [...entry.def.scopes] as VariableScope[];
+    }
+
+    for (const fontDef of FONT_TOKENS) {
+      const fontVal = plan.fonts?.[fontDef.key];
+      if (!fontVal) continue;
+      const v = this.api.variables.createVariable(fontDef.figmaName, col, "STRING");
+      for (const m of col.modes) v.setValueForMode(m.modeId, fontVal);
+      v.scopes = [...fontDef.scopes] as VariableScope[];
     }
 
     this.api.commitUndo();
@@ -307,7 +347,39 @@ export class Repository {
     }
 
     for (const { def, target, existing } of resolved) {
-      this.writeTokenWithTarget(col, def, target, existing, targetModeId);
+      const v = this.writeTokenWithTarget(col, def, target, existing, targetModeId);
+      writeRawForMode(v, targetModeId, undefined);
+    }
+    this.api.commitUndo();
+  }
+
+  async updateThemeMeta(
+    id: string,
+    patch: { prefersDark?: boolean; depth?: 0 | 1; noise?: 0 | 1; fonts?: Partial<Record<FontKey, string>> },
+  ): Promise<void> {
+    const col = await this.editableTheme(id);
+    const meta = readMeta(col);
+    writeMeta(col, {
+      ...meta,
+      ...(patch.prefersDark !== undefined ? { prefersDark: patch.prefersDark } : {}),
+      ...(patch.depth !== undefined ? { depth: patch.depth } : {}),
+      ...(patch.noise !== undefined ? { noise: patch.noise } : {}),
+    });
+
+    if (patch.fonts) {
+      const varsByName = new Map((await this.varsOf(col)).map((v) => [v.name, v]));
+      for (const fontDef of FONT_TOKENS) {
+        if (!(fontDef.key in patch.fonts)) continue;
+        const val = (patch.fonts[fontDef.key] ?? "").trim();
+        const existing = varsByName.get(fontDef.figmaName);
+        if (!val) {
+          existing?.remove();
+        } else {
+          const v = existing ?? this.api.variables.createVariable(fontDef.figmaName, col, "STRING");
+          for (const m of col.modes) v.setValueForMode(m.modeId, val);
+          v.scopes = [...fontDef.scopes] as VariableScope[];
+        }
+      }
     }
     this.api.commitUndo();
   }
@@ -437,7 +509,9 @@ export class Repository {
         const v = await this.variable(fix.variableId);
         const col = await this.collection(v.variableCollectionId);
         const target = this.resolvePrimitive(await getPrims(), fix.kind, fix.ref);
-        v.setValueForMode(fix.modeId ?? col.modes[0].modeId, this.api.variables.createVariableAlias(target));
+        const targetMode = fix.modeId ?? col.modes[0].modeId;
+        v.setValueForMode(targetMode, this.api.variables.createVariableAlias(target));
+        writeRawForMode(v, targetMode, undefined);
         break;
       }
       case "rename-var":
