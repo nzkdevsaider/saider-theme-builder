@@ -111,6 +111,7 @@ export const ja: Messages = {
     addMode: (scheme) => `+ ${scheme} モードを追加`,
     autoGenerate: "自動生成",
     copyCurrent: "現在の値をコピー",
+    keepAsIs: "いいえ、このままで",
     removeMode: (scheme) => `${scheme} を削除`,
     removeModeWarning: (scheme) => `このテーマから ${scheme} モードを削除しますか？Ctrl+Z で元に戻せます。`,
     modeAdded: (scheme) => `${scheme} モードを追加しました`,

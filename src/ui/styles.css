@@ -199,6 +199,12 @@ textarea {
   display: flex; gap: 8px; align-items: center; padding: 8px 10px; margin-bottom: 10px;
   border-radius: 0 var(--radius) var(--radius) 0; border-left: 3px solid currentColor;
 }
+.banner.stack { flex-direction: column; align-items: stretch; }
+.banner.info {
+  color: var(--text);
+  border-left-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 7%, var(--bg));
+}
 .banner.warning { background: var(--warning-bg); color: var(--warning); }
 .banner.error {
   color: var(--danger);
@@ -207,7 +213,9 @@ textarea {
     var(--danger-bg);
 }
 .banner .grow { flex: 1; }
-.banner button { background: var(--bg); }
+.banner button:not(.primary):not(.danger):not(.ghost) { background: var(--bg); color: var(--text); }
+.banner-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.banner-actions-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
 .report { width: 100%; border-collapse: collapse; }
 .report td { padding: 6px 0; border-bottom: 1px dashed var(--border); vertical-align: middle; }

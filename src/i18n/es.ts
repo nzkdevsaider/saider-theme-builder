@@ -111,6 +111,7 @@ export const es: Messages = {
     addMode: (scheme) => `+ Agregar modo ${scheme}`,
     autoGenerate: "Generar automáticamente",
     copyCurrent: "Copiar actual",
+    keepAsIs: "No, así está bien",
     removeMode: (scheme) => `Quitar ${scheme}`,
     removeModeWarning: (scheme) => `¿Quitar el modo ${scheme} de este tema? Puedes deshacerlo con Ctrl+Z.`,
     modeAdded: (scheme) => `Modo ${scheme} agregado`,

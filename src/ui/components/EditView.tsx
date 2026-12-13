@@ -40,6 +40,7 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
   const [confirmRemoveMode, setConfirmRemoveMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { setName(theme.name); }, [theme.name]);
 
@@ -84,9 +85,13 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
   }, [draft, sys, currentThemeValues]);
 
   const act = async (fn: () => Promise<unknown>, ok?: string) => {
-    setBusy(true); setMsg(null);
+    setBusy(true); setMsg(null); setError(null);
     try { await fn(); if (ok) { setMsg(ok); notify(ok); } }
-    catch (e) { setMsg(errorMessage(t, e)); }
+    catch (e) {
+      const text = errorMessage(t, e);
+      setError(text);
+      notify(text, true);
+    }
     finally { setBusy(false); }
   };
 
@@ -177,11 +182,15 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
         </div>
 
         {addingMode && (
-          <div class="banner warning" style={{ flexWrap: "wrap" }}>
-            <span class="grow">{t.modes.addMode(t.modes[missingScheme])}</span>
-            <button class="primary" disabled={busy} onClick={() => addCounterpart(true)}>{t.modes.autoGenerate}</button>
-            <button disabled={busy} onClick={() => addCounterpart(false)}>{t.modes.copyCurrent}</button>
-            <button class="ghost" disabled={busy} onClick={() => setAddingMode(false)}>{t.common.cancel}</button>
+          <div class="banner info stack">
+            <span>{t.modes.addMode(t.modes[missingScheme])}</span>
+            <div class="banner-actions">
+              <div class="banner-actions-left">
+                <button class="primary" disabled={busy} onClick={() => addCounterpart(true)}>{t.modes.autoGenerate}</button>
+                <button disabled={busy} onClick={() => addCounterpart(false)}>{t.modes.copyCurrent}</button>
+              </div>
+              <button class="ghost" disabled={busy} onClick={() => { setAddingMode(false); setError(null); }}>{t.modes.keepAsIs}</button>
+            </div>
           </div>
         )}
 
@@ -192,6 +201,8 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
             <button class="danger" disabled={busy} onClick={removeActiveMode}>{t.edit.delete}</button>
           </div>
         )}
+
+        {error && <div class="banner error" role="alert">{error}</div>}
 
         <Preview values={values} />
         {msg && <p class="muted" style={{ marginTop: "8px" }}>{msg}</p>}

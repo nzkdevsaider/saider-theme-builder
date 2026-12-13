@@ -119,6 +119,7 @@ export const en = {
     addMode: (scheme: string) => `+ Add ${scheme} mode`,
     autoGenerate: "Auto-generate",
     copyCurrent: "Copy current",
+    keepAsIs: "No, keep it as is",
     removeMode: (scheme: string) => `Remove ${scheme}`,
     removeModeWarning: (scheme: string) => `Remove the ${scheme} mode from this theme? You can undo it with Ctrl+Z.`,
     modeAdded: (scheme: string) => `${scheme} mode added`,
