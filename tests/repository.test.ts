@@ -122,6 +122,62 @@ describe("themes", () => {
     await repo.createTheme(plan({ name: "ocean" }));
     expect(fetches).toBeLessThanOrEqual(2);
   });
+
+  it("supports dual-mode createTheme, per-mode updateTheme, addThemeMode, removeThemeMode, and setThemeScheme", async () => {
+    fig.maxModes = 4;
+    const dualPlan = plan({
+      name: "ocean",
+      modes: {
+        light: { "base-100": "white", primary: "sky-700" },
+        dark: { "base-100": "slate-950", "base-200": "slate-900", "base-content": "slate-100", primary: "sky-400", "primary-content": "sky-950" },
+      },
+    });
+    const id = await repo.createTheme(dualPlan);
+    let [t] = readThemes(await repo.snapshot());
+    expect(t.schemes).toEqual(["light", "dark"]);
+    expect(t.modes.light?.primary.ref).toBe("sky-700");
+    expect(t.modes.dark?.primary.ref).toBe("sky-400");
+    expect(diagnose(await repo.snapshot())).toEqual([]);
+
+    await repo.updateTheme(id, { primary: "indigo-400" }, "dark");
+    [t] = readThemes(await repo.snapshot());
+    expect(t.modes.light?.primary.ref).toBe("sky-700");
+    expect(t.modes.dark?.primary.ref).toBe("indigo-400");
+
+    await repo.removeThemeMode(id, "dark");
+    [t] = readThemes(await repo.snapshot());
+    expect(t.schemes).toEqual(["light"]);
+    await expect(repo.removeThemeMode(id, "light")).rejects.toMatchObject({ detail: { code: "last-mode" } });
+
+    await repo.setThemeScheme(id, "dark");
+    [t] = readThemes(await repo.snapshot());
+    expect(t.schemes).toEqual(["dark"]);
+    expect(fig.collections.get(id)!.modes[0].name).toBe("Dark");
+
+    await repo.addThemeMode(id, "light", { "base-100": "white", primary: "blue-600" });
+    [t] = readThemes(await repo.snapshot());
+    expect(t.schemes).toEqual(["light", "dark"]);
+    expect(t.modes.light?.primary.ref).toBe("blue-600");
+  });
+
+  it("rolls back dual-mode createTheme and rejects addThemeMode with mode-limit on Starter plan (maxModes = 1)", async () => {
+    fig.maxModes = 1;
+    const dualPlan = plan({
+      name: "ocean",
+      modes: {
+        light: { "base-100": "white", primary: "sky-600" },
+        dark: { "base-100": "slate-950", primary: "sky-400" },
+      },
+    });
+    await expect(repo.createTheme(dualPlan)).rejects.toMatchObject({ detail: { code: "mode-limit" } });
+    expect(readThemes(await repo.snapshot())).toEqual([]);
+
+    const singleId = await repo.createTheme(plan({ name: "solo" }));
+    await expect(repo.addThemeMode(singleId, "dark", { "base-100": "slate-950" })).rejects.toMatchObject({
+      detail: { code: "mode-limit" },
+    });
+    expect(readThemes(await repo.snapshot())[0].schemes).toEqual(["light"]);
+  });
 });
 
 describe("doctor on Figma: fixes converge to a healthy file", () => {

@@ -2,9 +2,9 @@ import { figmaRgbToHex, hexToFigmaRgb } from "../core/color";
 import type { Fix } from "../core/doctor";
 import { fail, toAppError } from "../core/errors";
 import { collapseOps } from "../core/migrations";
-import { systemCollectionName, themeCollectionName, type CollectionMeta, type Snapshot, type VarSnap, type VarType } from "../core/model";
+import { modeLabel, systemCollectionName, themeCollectionName, type CollectionMeta, type ColorScheme, type Snapshot, type VarType, type VarValue } from "../core/model";
 import { slugify, type ImportPlan } from "../core/parser";
-import { figmaNameOf, SCHEMA_VERSION, tokenByKey, type TokenDef } from "../core/schema";
+import { figmaNameOf, SCHEMA, SCHEMA_VERSION, tokenByKey, type TokenDef } from "../core/schema";
 import { getSystem, primitiveVarName, resolveRef, scaleOf, type PrimitiveSystem, type TokenKind } from "../core/systems";
 import type { FixReport } from "./messages";
 
@@ -25,11 +25,22 @@ const readMeta = (c: VariableCollection): CollectionMeta => {
 const writeMeta = (c: VariableCollection, meta: CollectionMeta) => c.setPluginData(META_KEY, JSON.stringify(meta));
 const typeOf = (kind: TokenKind): VariableResolvedDataType => (kind === "color" ? "COLOR" : "FLOAT");
 
-function toVarValue(raw: VariableValue | undefined): VarSnap["value"] {
+function toVarValue(raw: VariableValue | undefined): VarValue {
   if (raw === undefined) return { kind: "none" };
   if (typeof raw === "object" && raw !== null && "type" in raw && raw.type === "VARIABLE_ALIAS") return { kind: "alias", targetId: raw.id };
   if (typeof raw === "object" && raw !== null && "r" in raw) return { kind: "literal", value: figmaRgbToHex(raw) };
   return { kind: "literal", value: raw as string | number | boolean };
+}
+
+function readModeMap(col: VariableCollection): Partial<Record<ColorScheme, string>> {
+  const existing = new Set(col.modes.map((m) => m.modeId));
+  const raw = readMeta(col).modes ?? {};
+  const out: Partial<Record<ColorScheme, string>> = {};
+  for (const scheme of ["light", "dark"] as ColorScheme[]) {
+    const id = raw[scheme];
+    if (id && existing.has(id)) out[scheme] = id;
+  }
+  return out;
 }
 
 export class Repository {
@@ -38,13 +49,17 @@ export class Repository {
   async snapshot(): Promise<Snapshot> {
     const cols = await this.api.variables.getLocalVariableCollectionsAsync();
     const vars = await this.api.variables.getLocalVariablesAsync();
-    const firstMode = new Map(cols.map((c) => [c.id, c.modes[0]?.modeId]));
+    const modesByCol = new Map(cols.map((c) => [c.id, c.modes.map((m) => m.modeId)]));
     const variables: Snapshot["variables"] = {};
     for (const v of vars) {
-      const mode = firstMode.get(v.variableCollectionId);
+      const modeIds = modesByCol.get(v.variableCollectionId) ?? [];
+      const valuesByMode: Record<string, VarValue> = {};
+      for (const m of modeIds) valuesByMode[m] = toVarValue(v.valuesByMode[m]);
+      const firstMode = modeIds[0];
       variables[v.id] = {
         id: v.id, name: v.name, collectionId: v.variableCollectionId, type: v.resolvedType as VarType,
-        scopes: [...v.scopes], value: toVarValue(mode ? v.valuesByMode[mode] : undefined),
+        scopes: [...v.scopes], value: firstMode ? valuesByMode[firstMode] : { kind: "none" },
+        valuesByMode,
       };
     }
     return {
@@ -141,32 +156,81 @@ export class Repository {
     }
   }
 
-  private writeTokenWithTarget(col: VariableCollection, def: TokenDef, target: Variable, existing?: Variable): Variable {
+  private writeTokenWithTarget(
+    col: VariableCollection,
+    def: TokenDef,
+    target: Variable,
+    existing?: Variable,
+    modeId?: string,
+  ): Variable {
     const v = existing ?? this.api.variables.createVariable(def.figmaName, col, typeOf(def.kind));
-    v.setValueForMode(col.modes[0].modeId, this.api.variables.createVariableAlias(target));
+    const alias = this.api.variables.createVariableAlias(target);
+    if (modeId) {
+      v.setValueForMode(modeId, alias);
+    } else if (!existing) {
+      for (const m of col.modes) v.setValueForMode(m.modeId, alias);
+    } else {
+      v.setValueForMode(col.modes[0].modeId, alias);
+    }
     v.scopes = [...def.scopes] as VariableScope[];
     return v;
   }
 
   async createTheme(plan: ImportPlan): Promise<string> {
-    if (!plan.ok) fail("plan-invalid", {});
+    if (!plan.ok || !plan.schemes.length) fail("plan-invalid", {});
     const prims = await this.loadPrimitives();
     if (prims.sys.id !== plan.targetSystem) fail("plan-system-mismatch", { plan: plan.targetSystem, project: prims.sys.id });
     await this.assertNameFree(plan.name);
 
-    const resolved: { def: TokenDef; target: Variable }[] = [];
-    for (const row of plan.rows) {
-      const def = tokenByKey(row.key);
-      if (!def) fail("unknown-token", { key: row.key });
-      if (!row.ref) fail("plan-invalid", {});
-      resolved.push({ def, target: this.resolvePrimitive(prims, def.kind, row.ref) });
+    const resolvedByScheme = new Map<ColorScheme, Map<string, { def: TokenDef; target: Variable }>>();
+    for (const scheme of plan.schemes) {
+      const rows = plan.modes[scheme];
+      if (!rows || !rows.length) fail("plan-invalid", {});
+      const map = new Map<string, { def: TokenDef; target: Variable }>();
+      for (const row of rows) {
+        const def = tokenByKey(row.key);
+        if (!def) fail("unknown-token", { key: row.key });
+        if (!row.ref) fail("plan-invalid", {});
+        map.set(def.key, { def, target: this.resolvePrimitive(prims, def.kind, row.ref) });
+      }
+      resolvedByScheme.set(scheme, map);
     }
 
     const hasDefault = (await this.themeCollections()).some((c) => readMeta(c).isDefault);
     const col = this.api.variables.createVariableCollection(themeCollectionName(plan.name));
-    col.renameMode(col.modes[0].modeId, plan.name);
-    writeMeta(col, { kind: "theme", theme: plan.name, system: prims.sys.id, schemaVersion: SCHEMA_VERSION, isDefault: !hasDefault });
-    for (const { def, target } of resolved) this.writeTokenWithTarget(col, def, target);
+    const firstScheme = plan.schemes[0];
+    const modeIds: Partial<Record<ColorScheme, string>> = { [firstScheme]: col.modes[0].modeId };
+    col.renameMode(col.modes[0].modeId, modeLabel(firstScheme));
+
+    for (const scheme of plan.schemes.slice(1)) {
+      try {
+        modeIds[scheme] = col.addMode(modeLabel(scheme));
+      } catch {
+        col.remove();
+        fail("mode-limit", {});
+      }
+    }
+
+    writeMeta(col, {
+      kind: "theme",
+      theme: plan.name,
+      system: prims.sys.id,
+      schemaVersion: SCHEMA_VERSION,
+      isDefault: !hasDefault,
+      modes: modeIds,
+    });
+
+    const firstEntries = resolvedByScheme.get(firstScheme)!;
+    for (const [key, { def, target }] of firstEntries) {
+      const v = this.api.variables.createVariable(def.figmaName, col, typeOf(def.kind));
+      v.setValueForMode(modeIds[firstScheme]!, this.api.variables.createVariableAlias(target));
+      for (const scheme of plan.schemes.slice(1)) {
+        const other = resolvedByScheme.get(scheme)!.get(key);
+        if (other) v.setValueForMode(modeIds[scheme]!, this.api.variables.createVariableAlias(other.target));
+      }
+      v.scopes = [...def.scopes] as VariableScope[];
+    }
+
     this.api.commitUndo();
     return col.id;
   }
@@ -179,8 +243,18 @@ export class Repository {
     return col;
   }
 
-  async updateTheme(id: string, values: Record<string, string>): Promise<void> {
+  async updateTheme(id: string, values: Record<string, string>, scheme?: ColorScheme): Promise<void> {
     const col = await this.editableTheme(id);
+    const modeMap = readModeMap(col);
+    let targetModeId = col.modes[0].modeId;
+    if (scheme) {
+      if (modeMap[scheme]) {
+        targetModeId = modeMap[scheme]!;
+      } else if (Object.keys(modeMap).length > 0) {
+        fail("mode-missing", { scheme });
+      }
+    }
+
     const prims = await this.loadPrimitives();
     const varsByName = new Map((await this.varsOf(col)).map((v) => [v.name, v]));
 
@@ -191,7 +265,68 @@ export class Repository {
       resolved.push({ def, target: this.resolvePrimitive(prims, def.kind, ref), existing: varsByName.get(def.figmaName) });
     }
 
-    for (const { def, target, existing } of resolved) this.writeTokenWithTarget(col, def, target, existing);
+    for (const { def, target, existing } of resolved) {
+      this.writeTokenWithTarget(col, def, target, existing, targetModeId);
+    }
+    this.api.commitUndo();
+  }
+
+  async addThemeMode(id: string, scheme: ColorScheme, values: Record<string, string>): Promise<void> {
+    const col = await this.editableTheme(id);
+    const modeMap = readModeMap(col);
+    if (modeMap[scheme]) fail("mode-exists", { scheme });
+
+    const prims = await this.loadPrimitives();
+    const varsByName = new Map((await this.varsOf(col)).map((v) => [v.name, v]));
+    const resolved: { def: TokenDef; target: Variable; existing?: Variable }[] = [];
+    for (const def of SCHEMA.tokens) {
+      const ref = values[def.key] ?? resolveRef(prims.sys, def.kind, def.default)!.ref;
+      resolved.push({ def, target: this.resolvePrimitive(prims, def.kind, ref), existing: varsByName.get(def.figmaName) });
+    }
+
+    let newModeId: string;
+    try {
+      newModeId = col.addMode(modeLabel(scheme));
+    } catch {
+      fail("mode-limit", {});
+    }
+
+    const existingScheme: ColorScheme = scheme === "dark" ? "light" : "dark";
+    const nextModes: Partial<Record<ColorScheme, string>> = { ...modeMap, [scheme]: newModeId };
+    if (!nextModes[existingScheme] && col.modes[0]) {
+      nextModes[existingScheme] = col.modes[0].modeId;
+      col.renameMode(col.modes[0].modeId, modeLabel(existingScheme));
+    }
+
+    for (const { def, target, existing } of resolved) {
+      this.writeTokenWithTarget(col, def, target, existing, newModeId);
+    }
+    writeMeta(col, { ...readMeta(col), modes: nextModes });
+    this.api.commitUndo();
+  }
+
+  async removeThemeMode(id: string, scheme: ColorScheme): Promise<void> {
+    const col = await this.editableTheme(id);
+    const modeMap = readModeMap(col);
+    const modeId = modeMap[scheme];
+    if (!modeId) fail("mode-missing", { scheme });
+    if (col.modes.length <= 1) fail("last-mode", {});
+
+    col.removeMode(modeId);
+    const nextModes = { ...modeMap };
+    delete nextModes[scheme];
+    writeMeta(col, { ...readMeta(col), modes: nextModes });
+    this.api.commitUndo();
+  }
+
+  async setThemeScheme(id: string, scheme: ColorScheme): Promise<void> {
+    const col = await this.editableTheme(id);
+    const modeMap = readModeMap(col);
+    if (col.modes.length > 1) fail("mode-exists", { scheme });
+    const modeId = col.modes[0].modeId;
+    col.renameMode(modeId, modeLabel(scheme));
+    writeMeta(col, { ...readMeta(col), modes: { [scheme]: modeId } });
+    if (modeMap[scheme] === modeId) return;
     this.api.commitUndo();
   }
 
@@ -201,7 +336,6 @@ export class Repository {
     const col = await this.editableTheme(id);
     await this.assertNameFree(name, id);
     col.name = themeCollectionName(name);
-    col.renameMode(col.modes[0].modeId, name);
     writeMeta(col, { ...readMeta(col), theme: name });
   }
 
@@ -255,14 +389,14 @@ export class Repository {
         const def = tokenByKey(fix.key);
         if (!def) fail("unknown-token", { key: fix.key });
         const target = this.resolvePrimitive(await getPrims(), def.kind, fix.ref);
-        this.writeTokenWithTarget(await this.collection(fix.collectionId), def, target);
+        this.writeTokenWithTarget(await this.collection(fix.collectionId), def, target, undefined, fix.modeId);
         break;
       }
       case "relink": {
         const v = await this.variable(fix.variableId);
         const col = await this.collection(v.variableCollectionId);
         const target = this.resolvePrimitive(await getPrims(), fix.kind, fix.ref);
-        v.setValueForMode(col.modes[0].modeId, this.api.variables.createVariableAlias(target));
+        v.setValueForMode(fix.modeId ?? col.modes[0].modeId, this.api.variables.createVariableAlias(target));
         break;
       }
       case "rename-var":
@@ -354,9 +488,11 @@ export class Repository {
           this.writeTokenWithTarget(col, def, target);
         } else {
           const src = await find(op.default.copyFrom);
-          const value = src?.valuesByMode[col.modes[0].modeId];
           const v = this.api.variables.createVariable(def.figmaName, col, typeOf(def.kind));
-          if (value !== undefined) v.setValueForMode(col.modes[0].modeId, value);
+          for (const m of col.modes) {
+            const value = src?.valuesByMode[m.modeId];
+            if (value !== undefined) v.setValueForMode(m.modeId, value);
+          }
           v.scopes = [...def.scopes] as VariableScope[];
         }
       }
@@ -364,4 +500,3 @@ export class Repository {
     writeMeta(col, { ...readMeta(col), schemaVersion: SCHEMA_VERSION });
   }
 }
-

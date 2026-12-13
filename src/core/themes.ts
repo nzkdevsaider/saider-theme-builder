@@ -98,7 +98,7 @@ export function readThemes(s: Snapshot): ThemeInfo[] {
         isDefault: !!c.meta.isDefault,
         schemaVersion: version,
         readOnly: version > SCHEMA_VERSION,
-        schemes: schemes.length ? schemes : ["light"],
+        schemes: schemes.length ? schemes : (["light"] as ColorScheme[]),
         modes,
         values,
       };

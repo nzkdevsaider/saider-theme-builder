@@ -5,6 +5,7 @@ import { toAppError } from "../../src/core/errors";
 import type { Locale } from "../../src/i18n/locale";
 
 const fig = new FakeFigma();
+fig.maxModes = 4;
 const repo = new Repository(fig.api);
 let locale: Locale | null = null;
 (window as any).__fig = fig;

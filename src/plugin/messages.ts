@@ -1,5 +1,6 @@
 import type { Fix, Issue } from "../core/doctor";
 import type { AppError } from "../core/errors";
+import type { ColorScheme } from "../core/model";
 import type { ImportPlan } from "../core/parser";
 import type { ThemeInfo } from "../core/themes";
 import type { Locale } from "../i18n/locale";
@@ -8,7 +9,10 @@ export type Command =
   | { type: "refresh" }
   | { type: "install-system"; system: string }
   | { type: "create-theme"; plan: ImportPlan }
-  | { type: "update-theme"; id: string; values: Record<string, string> }
+  | { type: "update-theme"; id: string; values: Record<string, string>; scheme?: ColorScheme }
+  | { type: "add-theme-mode"; id: string; scheme: ColorScheme; values: Record<string, string> }
+  | { type: "remove-theme-mode"; id: string; scheme: ColorScheme }
+  | { type: "set-theme-scheme"; id: string; scheme: ColorScheme }
   | { type: "rename-theme"; id: string; name: string }
   | { type: "set-default"; id: string }
   | { type: "delete-theme"; id: string }

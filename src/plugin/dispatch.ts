@@ -32,7 +32,13 @@ export async function dispatchCommand(host: DispatchHost, command: Command): Pro
     case "create-theme":
       return host.repo.createTheme(command.plan);
     case "update-theme":
-      return host.repo.updateTheme(command.id, command.values);
+      return host.repo.updateTheme(command.id, command.values, command.scheme);
+    case "add-theme-mode":
+      return host.repo.addThemeMode(command.id, command.scheme, command.values);
+    case "remove-theme-mode":
+      return host.repo.removeThemeMode(command.id, command.scheme);
+    case "set-theme-scheme":
+      return host.repo.setThemeScheme(command.id, command.scheme);
     case "rename-theme":
       return host.repo.renameTheme(command.id, command.name);
     case "set-default":
