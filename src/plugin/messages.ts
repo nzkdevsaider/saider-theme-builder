@@ -8,6 +8,7 @@ import type { Locale } from "../i18n/locale";
 export type Command =
   | { type: "refresh" }
   | { type: "install-system"; system: string }
+  | { type: "migrate-system"; system: string }
   | { type: "create-theme"; plan: ImportPlan }
   | { type: "update-theme"; id: string; values: Record<string, string>; scheme?: ColorScheme }
   | { type: "add-theme-mode"; id: string; scheme: ColorScheme; values: Record<string, string> }

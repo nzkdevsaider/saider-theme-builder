@@ -157,6 +157,10 @@ export const ja: Messages = {
     chooseBody: "すべてのプリミティブ（カラーと寸法）を含むコレクションが作成されます。あとから同じファイル内で別のシステムに切り替えることはできません。",
     install: "インストール",
     installing: "インストール中…",
+    migrateTitle: "プロジェクトのシステムを移行",
+    migrateBody: "このファイル内のすべてのテーマを別システムの最も近いプリミティブに再リンクします。Ctrl+Z で元に戻せます。",
+    migrateButton: "移行",
+    migrating: "移行中…",
   },
   doctor: {
     allGoodTitle: "問題はありません",
@@ -171,6 +175,7 @@ export const ja: Messages = {
   },
   notify: {
     systemInstalled: "システムをインストールしました",
+    systemMigrated: (label) => `${label} に移行しました`,
     themeCreated: (name) => `テーマ「${name}」を作成しました`,
     themeDeleted: "テーマを削除しました",
     fixesApplied: (done, failed) => (failed ? `${done} 件を修正、${failed} 件は失敗しました` : `${done} 件を修正しました`),

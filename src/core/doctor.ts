@@ -2,8 +2,8 @@ import { contrastRatio, deltaE, parseHex } from "./color";
 import type { CollectionSnap, Snapshot, VarSnap } from "./model";
 import { modeLabel, THEME_PREFIX, themeCollectionName } from "./model";
 import { slugify } from "./parser";
-import { CONTRAST_PAIRS, SCHEMA, SCHEMA_VERSION, type TokenDef } from "./schema";
-import { getSystem, nearestPrimitive, parsePrimitiveVarName, primitiveVarName, resolveRef, scaleOf, type PrimitiveSystem, type TokenKind } from "./systems";
+import { CONTRAST_PAIRS, defaultRef, SCHEMA, SCHEMA_VERSION, type TokenDef } from "./schema";
+import { getSystem, nearestPrimitive, parsePrimitiveVarName, primitiveVarName, scaleOf, type PrimitiveSystem, type TokenKind } from "./systems";
 import { resolveCollectionModes, varValueForMode } from "./themes";
 
 export type Severity = "error" | "warning" | "info";
@@ -218,7 +218,7 @@ function diagnoseTheme(
   if (!sys) return;
 
   const used = new Set<string>();
-  const defRef = (def: TokenDef) => resolveRef(sys, def.kind, def.default)!.ref;
+  const defRef = (def: TokenDef) => defaultRef(sys, def).ref;
   const matched: { def: TokenDef; v: VarSnap }[] = [];
 
   for (const def of SCHEMA.tokens) {

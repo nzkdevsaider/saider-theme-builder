@@ -1,8 +1,8 @@
 import type { Issue } from "../core/doctor";
 import { toSaiderJson } from "../core/exporter";
 import type { ImportRow } from "../core/parser";
-import { SCHEMA, SCHEMA_VERSION } from "../core/schema";
-import type { PrimitiveSystem } from "../core/systems";
+import { defaultRef, SCHEMA, SCHEMA_VERSION } from "../core/schema";
+import { getSystem, type PrimitiveSystem } from "../core/systems";
 import type { ThemeInfo } from "../core/themes";
 
 export interface Swatch { ref: string; shade: string; hex: string }
@@ -23,8 +23,9 @@ export function colorGrid(sys: PrimitiveSystem): ColorGrid {
 }
 
 export function newThemeTemplate(systemId: string): string {
+  const sys = getSystem(systemId);
   const out: Record<string, string | number> = { $saider: SCHEMA_VERSION, name: "new-theme", system: systemId };
-  for (const t of SCHEMA.tokens) out[t.key] = t.default;
+  for (const t of SCHEMA.tokens) out[t.key] = sys ? defaultRef(sys, t).ref : t.default;
   return JSON.stringify(out, null, 2);
 }
 

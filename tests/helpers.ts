@@ -1,6 +1,6 @@
 import type { Snapshot, CollectionSnap, VarSnap } from "../src/core/model";
-import { SCHEMA, SCHEMA_VERSION } from "../src/core/schema";
-import { getSystem, primitiveVarName, resolveRef, type TokenKind } from "../src/core/systems";
+import { defaultRef, SCHEMA, SCHEMA_VERSION } from "../src/core/schema";
+import { getSystem, primitiveVarName, type TokenKind } from "../src/core/systems";
 
 const sys = getSystem("tailwind")!;
 export const pid = (kind: TokenKind, ref: string) => `p:${primitiveVarName(kind, ref)}`;
@@ -27,7 +27,7 @@ export function healthySnapshot(themes: string[] = ["ocean"]): Snapshot {
       meta: { kind: "theme", theme: t, system: "tailwind", schemaVersion: SCHEMA_VERSION, isDefault: i === 0, modes: { light: modeId } }, variableIds: [],
     };
     for (const def of SCHEMA.tokens) {
-      const ref = resolveRef(sys, def.kind, def.default)!.ref;
+      const ref = defaultRef(sys, def).ref;
       const val = { kind: "alias" as const, targetId: pid(def.kind, ref) };
       add({ id: `v:${t}:${def.key}`, name: def.figmaName, collectionId: c.id, type: def.kind === "color" ? "COLOR" : "FLOAT",
         scopes: [...def.scopes], value: val }, c);

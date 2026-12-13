@@ -1,4 +1,5 @@
-import type { TokenKind } from "./systems";
+import { deltaE } from "./color";
+import { nearestPrimitive, resolveRef, type PrimitiveSystem, type Resolved, type TokenKind } from "./systems";
 
 export const SCHEMA_VERSION = 1;
 
@@ -6,7 +7,7 @@ export interface TokenDef {
   key: string;
   figmaName: string;
   kind: TokenKind;
-  default: string;
+  default: string | number;
   scopes: VariableScope[];
 }
 
@@ -35,32 +36,42 @@ export const CONTRAST_PAIRS: [string, string][] = [
 ];
 
 const BRAND: [string, string, string][] = [
-  ["primary", "blue-600", "white"],
-  ["secondary", "violet-600", "white"],
-  ["accent", "teal-400", "teal-950"],
-  ["neutral", "gray-800", "gray-50"],
-  ["info", "sky-500", "sky-950"],
-  ["success", "green-700", "green-50"],
-  ["warning", "amber-400", "amber-950"],
-  ["error", "red-700", "red-50"],
+  ["primary", "#2563eb", "#ffffff"],
+  ["secondary", "#7c3aed", "#ffffff"],
+  ["accent", "#2dd4bf", "#042f2e"],
+  ["neutral", "#1f2937", "#f9fafb"],
+  ["info", "#0ea5e9", "#082f49"],
+  ["success", "#15803d", "#f0fdf4"],
+  ["warning", "#fbbf24", "#451a03"],
+  ["error", "#b91c1c", "#fef2f2"],
 ];
 
 export const SCHEMA = {
   version: SCHEMA_VERSION,
   tokens: [
-    color("base-100", "white"),
-    color("base-200", "gray-100"),
-    color("base-300", "gray-200"),
-    color("base-content", "gray-900", true),
+    color("base-100", "#ffffff"),
+    color("base-200", "#f3f4f6"),
+    color("base-300", "#e5e7eb"),
+    color("base-content", "#111827", true),
     ...BRAND.flatMap(([k, bg, fg]) => [color(k, bg), color(`${k}-content`, fg, true)]),
-    { key: "radius-selector", figmaName: "radius/selector", kind: "radius", default: "lg", scopes: ["CORNER_RADIUS"] },
-    { key: "radius-field", figmaName: "radius/field", kind: "radius", default: "default", scopes: ["CORNER_RADIUS"] },
-    { key: "radius-box", figmaName: "radius/box", kind: "radius", default: "lg", scopes: ["CORNER_RADIUS"] },
-    { key: "size-selector", figmaName: "size/selector", kind: "size", default: "1", scopes: ["WIDTH_HEIGHT", "GAP"] },
-    { key: "size-field", figmaName: "size/field", kind: "size", default: "1", scopes: ["WIDTH_HEIGHT", "GAP"] },
-    { key: "border", figmaName: "border", kind: "size", default: "px", scopes: ["STROKE_FLOAT"] },
+    { key: "radius-selector", figmaName: "radius/selector", kind: "radius", default: 8, scopes: ["CORNER_RADIUS"] },
+    { key: "radius-field", figmaName: "radius/field", kind: "radius", default: 4, scopes: ["CORNER_RADIUS"] },
+    { key: "radius-box", figmaName: "radius/box", kind: "radius", default: 8, scopes: ["CORNER_RADIUS"] },
+    { key: "size-selector", figmaName: "size/selector", kind: "size", default: 4, scopes: ["WIDTH_HEIGHT", "GAP"] },
+    { key: "size-field", figmaName: "size/field", kind: "size", default: 4, scopes: ["WIDTH_HEIGHT", "GAP"] },
+    { key: "border", figmaName: "border", kind: "size", default: 1, scopes: ["STROKE_FLOAT"] },
   ] as TokenDef[],
 };
+
+export function defaultRef(sys: PrimitiveSystem, def: TokenDef): Resolved {
+  const override = sys.defaults?.[def.key];
+  if (override) {
+    const resolved = resolveRef(sys, def.kind, override);
+    if (resolved) return resolved;
+  }
+  const near = nearestPrimitive(sys, def.kind, def.default, deltaE);
+  return { ref: near.ref, value: near.value };
+}
 
 export function tokenByKey(key: string): TokenDef | undefined {
   return SCHEMA.tokens.find((t) => t.key === key);

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { SCHEMA, SCHEMA_VERSION, tokenByKey, tokenByFigmaName } from "../src/core/schema";
-import { getSystem, resolveRef, primitiveVarName, parsePrimitiveVarName } from "../src/core/systems";
+import { defaultRef, SCHEMA, SCHEMA_VERSION, tokenByKey, tokenByFigmaName } from "../src/core/schema";
+import { getSystem, resolveRef, primitiveVarName, parsePrimitiveVarName, type PrimitiveSystem } from "../src/core/systems";
 
 describe("SCHEMA v1", () => {
   it("defines 26 tokens with unique keys", () => {
@@ -14,9 +14,30 @@ describe("SCHEMA v1", () => {
     expect(tokenByKey("border")?.figmaName).toBe("border");
     expect(tokenByFigmaName("size/selector")?.key).toBe("size-selector");
   });
-  it("every default value exists in tailwind", () => {
+  it("every default resolves to a valid primitive in tailwind and in any custom system", () => {
     const sys = getSystem("tailwind")!;
-    for (const t of SCHEMA.tokens) expect(resolveRef(sys, t.kind, t.default), t.key).not.toBeNull();
+    for (const t of SCHEMA.tokens) {
+      const r = defaultRef(sys, t);
+      expect(r.ref, t.key).toBeTruthy();
+      expect(resolveRef(sys, t.kind, r.ref), t.key).not.toBeNull();
+    }
+
+    const customSys: PrimitiveSystem = {
+      id: "custom",
+      label: "Custom",
+      version: 1,
+      colors: { "paper": "#ffffff", "ink": "#111827", "brand-main": "#2563eb", "muted-bg": "#f3f4f6" },
+      radius: { "r-sm": 4, "r-md": 8 },
+      spacing: { "sp-px": 1, "sp-1": 4 },
+    };
+    for (const t of SCHEMA.tokens) {
+      const r = defaultRef(customSys, t);
+      expect(resolveRef(customSys, t.kind, r.ref), t.key).not.toBeNull();
+    }
+    expect(defaultRef(customSys, tokenByKey("base-100")!).ref).toBe("paper");
+    expect(defaultRef(customSys, tokenByKey("primary")!).ref).toBe("brand-main");
+    expect(defaultRef(customSys, tokenByKey("radius-box")!).ref).toBe("r-md");
+    expect(defaultRef(customSys, tokenByKey("border")!).ref).toBe("sp-px");
   });
 });
 

@@ -29,6 +29,8 @@ export async function dispatchCommand(host: DispatchHost, command: Command): Pro
       return;
     case "install-system":
       return host.repo.installSystem(command.system);
+    case "migrate-system":
+      return host.repo.migrateSystem(command.system);
     case "create-theme":
       return host.repo.createTheme(command.plan);
     case "update-theme":

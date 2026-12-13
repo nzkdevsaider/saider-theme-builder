@@ -4,8 +4,9 @@ import { fail, toAppError } from "../core/errors";
 import { collapseOps } from "../core/migrations";
 import { modeLabel, systemCollectionName, themeCollectionName, type CollectionMeta, type ColorScheme, type Snapshot, type VarType, type VarValue } from "../core/model";
 import { slugify, type ImportPlan } from "../core/parser";
-import { figmaNameOf, SCHEMA, SCHEMA_VERSION, tokenByKey, type TokenDef } from "../core/schema";
+import { defaultRef, figmaNameOf, SCHEMA, SCHEMA_VERSION, tokenByKey, type TokenDef } from "../core/schema";
 import { getSystem, primitiveVarName, resolveRef, scaleOf, type PrimitiveSystem, type TokenKind } from "../core/systems";
+import { planSystemMigration } from "../core/system-migration";
 import type { FixReport } from "./messages";
 
 const META_KEY = "saider";
@@ -132,6 +133,46 @@ export class Repository {
 
   async installSystem(systemId: string): Promise<void> {
     await this.installSystemCore(systemId);
+    this.api.commitUndo();
+  }
+
+  async migrateSystem(targetSystemId: string, targetOverride?: PrimitiveSystem): Promise<void> {
+    const target = targetOverride ?? getSystem(targetSystemId);
+    if (!target) fail("unknown-system", { system: targetSystemId });
+    const current = await this.systemCollection();
+    if (!current) fail("no-system", {});
+    if (current.sys.id === target.id) fail("system-exists", { system: target.label });
+
+    const plan = planSystemMigration(await this.snapshot(), target);
+    const newCol = this.api.variables.createVariableCollection(systemCollectionName(target.label));
+    newCol.renameMode(newCol.modes[0].modeId, target.label);
+    writeMeta(newCol, { kind: "system", system: target.id, systemVersion: target.version });
+    await this.syncPrimitives(newCol, target);
+
+    const newPrims = { sys: target, byName: new Map((await this.varsOf(newCol)).map((v) => [v.name, v])) };
+
+    for (const theme of plan.themes) {
+      const col = await this.collection(theme.collectionId);
+      const modeMap = readModeMap(col);
+      const varsByName = new Map((await this.varsOf(col)).map((v) => [v.name, v]));
+
+      for (const scheme of theme.schemes) {
+        const modeId = modeMap[scheme] ?? col.modes[0].modeId;
+        const mapped = theme.modes[scheme];
+        if (!mapped) continue;
+        for (const def of SCHEMA.tokens) {
+          const entry = mapped[def.key];
+          if (!entry) continue;
+          const primVar = this.resolvePrimitive(newPrims, def.kind, entry.ref);
+          const v = this.writeTokenWithTarget(col, def, primVar, varsByName.get(def.figmaName), modeId);
+          varsByName.set(def.figmaName, v);
+        }
+      }
+      writeMeta(col, { ...readMeta(col), system: target.id });
+    }
+
+    this.api.root.setPluginData(ROOT_SYSTEM_KEY, target.id);
+    current.col.remove();
     this.api.commitUndo();
   }
 
@@ -280,7 +321,7 @@ export class Repository {
     const varsByName = new Map((await this.varsOf(col)).map((v) => [v.name, v]));
     const resolved: { def: TokenDef; target: Variable; existing?: Variable }[] = [];
     for (const def of SCHEMA.tokens) {
-      const ref = values[def.key] || resolveRef(prims.sys, def.kind, def.default)!.ref;
+      const ref = values[def.key] || defaultRef(prims.sys, def).ref;
       resolved.push({ def, target: this.resolvePrimitive(prims, def.kind, ref), existing: varsByName.get(def.figmaName) });
     }
 

@@ -165,6 +165,10 @@ export const en = {
     chooseBody: "A collection is created with every primitive (colors and dimensions). It cannot be swapped for another system in the same file afterwards.",
     install: "Install",
     installing: "Installing…",
+    migrateTitle: "Migrate project system",
+    migrateBody: "Re-links every theme in this file to the closest primitives of another system. You can undo it with Ctrl+Z.",
+    migrateButton: "Migrate",
+    migrating: "Migrating…",
   },
   doctor: {
     allGoodTitle: "All good",
@@ -179,6 +183,7 @@ export const en = {
   },
   notify: {
     systemInstalled: "System installed",
+    systemMigrated: (label: string) => `Project migrated to ${label}`,
     themeCreated: (name: string) => `Theme "${name}" created`,
     themeDeleted: "Theme deleted",
     fixesApplied: (done: number, failed: number) => {

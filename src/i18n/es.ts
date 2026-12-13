@@ -157,6 +157,10 @@ export const es: Messages = {
     chooseBody: "Se crea una colección con todos los primitivos (colores y dimensiones). Después no se puede cambiar por otro sistema en el mismo archivo.",
     install: "Instalar",
     installing: "Instalando…",
+    migrateTitle: "Migrar sistema del proyecto",
+    migrateBody: "Reenlaza todos los temas de este archivo a los primitivos más cercanos de otro sistema. Puedes deshacerlo con Ctrl+Z.",
+    migrateButton: "Migrar",
+    migrating: "Migrando…",
   },
   doctor: {
     allGoodTitle: "Todo en orden",
@@ -171,6 +175,7 @@ export const es: Messages = {
   },
   notify: {
     systemInstalled: "Sistema instalado",
+    systemMigrated: (label) => `Proyecto migrado a ${label}`,
     themeCreated: (name) => `Tema "${name}" creado`,
     themeDeleted: "Tema eliminado",
     fixesApplied: (done, failed) => {

@@ -2,7 +2,7 @@ import { deltaE, isDark, parseHex } from "./color";
 import { appError, fail, type AppError } from "./errors";
 import { migrateValues, type MigrationOp } from "./migrations";
 import type { ColorScheme } from "./model";
-import { SCHEMA, SCHEMA_VERSION, type TokenDef } from "./schema";
+import { defaultRef, SCHEMA, SCHEMA_VERSION, type TokenDef } from "./schema";
 import { getSystem, nearestPrimitive, resolveRef, type PrimitiveSystem, type TokenKind } from "./systems";
 
 export type RowStatus = "ref" | "exact" | "snapped" | "reconverted" | "default" | "manual" | "unresolved";
@@ -67,7 +67,7 @@ function fromLiteral(target: PrimitiveSystem, def: TokenDef, literal: string | n
 function resolveRow(def: TokenDef, input: unknown, target: PrimitiveSystem, source: PrimitiveSystem | null, reconvert: boolean): ImportRow {
   const base = { key: def.key, kind: def.kind };
   if (input === undefined || input === null || input === "") {
-    const r = resolveRef(target, def.kind, def.default)!;
+    const r = defaultRef(target, def);
     return { ...base, status: "default", ref: r.ref, value: r.value };
   }
   if (typeof input !== "string" && typeof input !== "number") {

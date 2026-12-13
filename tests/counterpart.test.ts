@@ -1,12 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { contrastRatio, isDark, relativeLuminance } from "../src/core/color";
 import { generateCounterpart } from "../src/core/counterpart";
-import { CONTRAST_PAIRS, SCHEMA } from "../src/core/schema";
+import { CONTRAST_PAIRS, defaultRef, SCHEMA } from "../src/core/schema";
 import { getSystem } from "../src/core/systems";
 
 const sys = getSystem("tailwind")!;
 
-const lightDefaults = Object.fromEntries(SCHEMA.tokens.map((t) => [t.key, t.default]));
+const lightDefaults = Object.fromEntries(SCHEMA.tokens.map((t) => [t.key, defaultRef(sys, t).ref]));
 
 describe("generateCounterpart", () => {
   it("generates a WCAG-compliant dark mode from a light theme while preserving shapes and hue families", () => {

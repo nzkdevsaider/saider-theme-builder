@@ -9,6 +9,7 @@ export interface PrimitiveSystem {
   colors: Record<string, string>;
   radius: Record<string, number>;
   spacing: Record<string, number>;
+  defaults?: Partial<Record<string, string>>;
 }
 
 export const SYSTEMS: Record<string, PrimitiveSystem> = {
