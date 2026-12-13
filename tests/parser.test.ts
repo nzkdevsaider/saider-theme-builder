@@ -80,6 +80,12 @@ describe("planImport · value resolution", () => {
     expect(r.ref).toBe("violet-700");
     expect(r.delta).toBeGreaterThan(0);
   });
+  it("an oklch color resolves to the closest primitive", () => {
+    const p = planImport({ name: "daisy", "base-100": "oklch(100% 0 0)", primary: "oklch(58.8% 0.158 241.966)" }, "tailwind");
+    expect(p.ok).toBe(true);
+    expect(row(p, "base-100")).toMatchObject({ status: "exact", ref: "white" });
+    expect(row(p, "primary").ref).toBe("sky-600");
+  });
   it("a missing token uses the Schema default", () => {
     const r = row(planImport({ name: "x" }, "tailwind"), "radius-box");
     expect(r).toMatchObject({ status: "default", ref: "lg", value: 8 });

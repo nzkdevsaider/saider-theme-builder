@@ -1,4 +1,4 @@
-import { deltaE, isDark, parseHex } from "./color";
+import { deltaE, isDark, parseColor } from "./color";
 import { appError, fail, type AppError } from "./errors";
 import { migrateValues, type MigrationOp } from "./migrations";
 import type { ColorScheme } from "./model";
@@ -76,7 +76,7 @@ function resolveRow(def: TokenDef, input: unknown, target: PrimitiveSystem, sour
 
   if (def.kind === "color") {
     if (typeof input !== "string") return { ...base, input, status: "unresolved" };
-    const hex = parseHex(input);
+    const hex = parseColor(input);
     if (hex) return { ...base, input, ...fromLiteral(target, def, hex) };
   } else if (typeof input === "number") {
     return { ...base, input, ...fromLiteral(target, def, input) };

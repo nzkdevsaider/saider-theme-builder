@@ -1,4 +1,4 @@
-import { contrastRatio, deltaE, parseHex } from "./color";
+import { contrastRatio, deltaE, parseColor } from "./color";
 import type { CollectionSnap, Snapshot, VarSnap } from "./model";
 import { modeLabel, THEME_PREFIX, themeCollectionName } from "./model";
 import { slugify } from "./parser";
@@ -253,7 +253,7 @@ function diagnoseTheme(
       const val = varValueForMode(v, modeId);
       const relink = (ref: string) => ({ type: "relink" as const, variableId: v.id, kind: def.kind, ref, modeId });
       const nearest = (lit: string | number) => {
-        const parsed = def.kind === "color" ? parseHex(String(lit)) : Number(lit);
+        const parsed = def.kind === "color" ? parseColor(String(lit)) : Number(lit);
         if (parsed === null || (typeof parsed === "number" && !Number.isFinite(parsed))) return defRef(def);
         const hit = nearestPrimitive(sys, def.kind, parsed, deltaE);
         return hit.ref || defRef(def);
