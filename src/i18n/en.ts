@@ -47,6 +47,10 @@ const errors: ErrorMessages = {
   "theme-newer": () => "This theme uses a newer format than the plugin. Update the plugin to edit it.",
   "unknown-token": ({ key }) => `Unknown token: ${key}.`,
   "empty-name": () => "The name cannot be empty.",
+  "mode-limit": () => "This Figma plan only allows 1 mode per collection. Upgrade your plan to add both Light and Dark modes.",
+  "mode-exists": ({ scheme }) => `This theme already has a ${scheme} mode.`,
+  "mode-missing": ({ scheme }) => `This theme does not have a ${scheme} mode.`,
+  "last-mode": () => "A theme must keep at least one mode.",
   unexpected: ({ message }) => `Something went wrong: ${message}`,
 };
 

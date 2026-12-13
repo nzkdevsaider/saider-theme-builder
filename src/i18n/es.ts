@@ -47,6 +47,10 @@ export const es: Messages = {
     "theme-newer": () => "Este tema usa un formato más nuevo que el plugin. Actualiza el plugin para editarlo.",
     "unknown-token": ({ key }) => `Token desconocido: ${key}.`,
     "empty-name": () => "El nombre no puede quedar vacío.",
+    "mode-limit": () => "Este plan de Figma solo permite 1 modo por colección. Actualiza tu plan para usar modos Light y Dark juntos.",
+    "mode-exists": ({ scheme }) => `Este tema ya tiene un modo ${scheme}.`,
+    "mode-missing": ({ scheme }) => `Este tema no tiene un modo ${scheme}.`,
+    "last-mode": () => "Un tema debe conservar al menos un modo.",
     unexpected: ({ message }) => `Algo salió mal: ${message}`,
   },
   status: {

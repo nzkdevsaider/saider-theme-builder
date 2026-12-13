@@ -47,6 +47,10 @@ export const ja: Messages = {
     "theme-newer": () => "このテーマはプラグインより新しいフォーマットを使っています。編集するにはプラグインを更新してください。",
     "unknown-token": ({ key }) => `不明なトークンです: ${key}`,
     "empty-name": () => "名前を空にすることはできません。",
+    "mode-limit": () => "この Figma プランではコレクションごとに 1 つのモードのみ作成できます。Light と Dark の両方を使うにはプランをアップグレードしてください。",
+    "mode-exists": ({ scheme }) => `このテーマにはすでに ${scheme} モードがあります。`,
+    "mode-missing": ({ scheme }) => `このテーマには ${scheme} モードがありません。`,
+    "last-mode": () => "テーマには少なくとも 1 つのモードが必要です。",
     unexpected: ({ message }) => `問題が発生しました: ${message}`,
   },
   status: {
