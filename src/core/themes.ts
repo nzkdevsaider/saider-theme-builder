@@ -32,7 +32,7 @@ export function varValueForMode(v: VarSnap, modeId?: string): VarValue {
 }
 
 export function varRawForMode(v: VarSnap, modeId?: string): string | undefined {
-  if (modeId && v.rawByMode && modeId in v.rawByMode) return v.rawByMode[modeId];
+  if (modeId && v.rawByMode) return v.rawByMode[modeId];
   return v.rawValue;
 }
 

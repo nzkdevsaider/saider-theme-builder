@@ -279,15 +279,15 @@ export function EditView({ theme, sys, onBack, onDuplicate }: {
                   <tr key={k}>
                     <td class="key">{k}</td>
                     <td>
-                      {ref ? (
-                        <span class="chip">{hex && <span class="sw" style={{ background: hex }} />}{ref}
-                          {def.kind !== "color" && <span class="faint">{String(values[k])}px</span>}
-                        </span>
-                      ) : currentThemeValues[k]?.raw ? (
+                      {ref === currentInitial[k] && currentThemeValues[k]?.raw ? (
                         <span class="chip">
                           {def.kind === "color" && typeof values[k] === "string" && <span class="sw" style={{ background: String(values[k]) }} />}
                           {currentThemeValues[k].raw}
                           <span class="status custom">{t.status.custom}</span>
+                        </span>
+                      ) : ref ? (
+                        <span class="chip">{hex && <span class="sw" style={{ background: hex }} />}{ref}
+                          {def.kind !== "color" && <span class="faint">{String(values[k])}px</span>}
                         </span>
                       ) : <span class="status unresolved">{t.edit.noPrimitive}</span>}
                       {ref !== currentInitial[k] && <span class="faint"> · {t.edit.edited}</span>}

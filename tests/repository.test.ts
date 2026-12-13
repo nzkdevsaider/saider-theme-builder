@@ -231,6 +231,26 @@ describe("themes", () => {
     expect(t.depth).toBe(0);
     expect(t.fonts).toEqual({ "font-display": "Plus Jakarta Sans", "font-mono": "JetBrains Mono" });
   });
+
+  it("isolates custom raw values per mode in dual-mode themes", async () => {
+    fig.maxModes = 4;
+    await repo.createTheme(plan({
+      name: "split",
+      modes: {
+        light: { "base-100": "white", primary: "oklch(0.45 0.18 260)" },
+        dark: { "base-100": "slate-950", "base-200": "slate-900", "base-content": "slate-100", primary: "sky-400", "primary-content": "sky-950" },
+      },
+    }));
+    const snap = await repo.snapshot();
+    expect(diagnose(snap)).toEqual([]);
+    const [t] = readThemes(snap);
+    expect(t.modes.light?.primary.raw).toBe("oklch(0.45 0.18 260)");
+    expect(t.modes.dark?.primary.raw).toBeUndefined();
+    expect(t.modes.dark?.primary.ref).toBe("sky-400");
+    const json = JSON.parse(toSaiderJson(t, "tailwind"));
+    expect(json.modes.light.primary).toBe("oklch(0.45 0.18 260)");
+    expect(json.modes.dark.primary).toBe("sky-400");
+  });
 });
 
 describe("doctor on Figma: fixes converge to a healthy file", () => {

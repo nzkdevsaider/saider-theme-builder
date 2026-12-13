@@ -74,6 +74,9 @@ describe("doctor · tokens", () => {
     };
     s.collections[1].variableIds.push("v:ocean:font-display");
     expect(diagnose(s)).toEqual([]);
+
+    s.variables["v:ocean:font-display"].type = "COLOR";
+    expect(diagnose(s)[0]).toMatchObject({ rule: "wrong-type", params: { name: "font/display", actual: "COLOR", expected: "STRING" } });
   });
   it("broken alias → fall back to the default value", () => {
     const s = healthySnapshot();

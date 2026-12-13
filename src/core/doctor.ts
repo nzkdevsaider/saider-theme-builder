@@ -250,6 +250,10 @@ function diagnoseTheme(
     const v = vars.find((x) => x.name === fontDef.figmaName && !used.has(x.id));
     if (!v) continue;
     used.add(v.id);
+    if (v.type !== "STRING") {
+      push({ ...base, token: fontDef.key, rule: "wrong-type", severity: "error", destructive: true, params: { name: fontDef.figmaName, actual: v.type, expected: "STRING" } });
+      continue;
+    }
     if (!sameScopes(v.scopes, fontDef.scopes)) {
       push({ ...base, token: fontDef.key, rule: "wrong-scopes", severity: "info", params: { name: fontDef.figmaName }, fix: { type: "set-scopes", variableId: v.id, scopes: [...fontDef.scopes] } });
     }
