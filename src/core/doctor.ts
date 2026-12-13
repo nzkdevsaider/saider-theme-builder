@@ -1,9 +1,10 @@
 import { contrastRatio, deltaE, parseHex } from "./color";
 import type { CollectionSnap, Snapshot, VarSnap } from "./model";
-import { THEME_PREFIX, themeCollectionName } from "./model";
+import { modeLabel, THEME_PREFIX, themeCollectionName } from "./model";
 import { slugify } from "./parser";
 import { CONTRAST_PAIRS, SCHEMA, SCHEMA_VERSION, type TokenDef } from "./schema";
 import { getSystem, nearestPrimitive, parsePrimitiveVarName, primitiveVarName, resolveRef, scaleOf, type PrimitiveSystem, type TokenKind } from "./systems";
+import { resolveCollectionModes, varValueForMode } from "./themes";
 
 export type Severity = "error" | "warning" | "info";
 
@@ -11,8 +12,8 @@ export type Fix =
   | { type: "install-system"; system: string }
   | { type: "repair-system"; system: string }
   | { type: "set-root-system"; system: string }
-  | { type: "create-token"; collectionId: string; key: string; ref: string }
-  | { type: "relink"; variableId: string; kind: TokenKind; ref: string }
+  | { type: "create-token"; collectionId: string; key: string; ref: string; modeId?: string }
+  | { type: "relink"; variableId: string; kind: TokenKind; ref: string; modeId?: string }
   | { type: "rename-var"; variableId: string; name: string }
   | { type: "set-scopes"; variableId: string; scopes: string[] }
   | { type: "delete-var"; variableId: string }
@@ -69,10 +70,11 @@ const expectedType = (def: TokenDef) => (def.kind === "color" ? "COLOR" : "FLOAT
 const normalizeName = (n: string) => n.toLowerCase().replace(/[\s_.]+/g, "-").replace(/\/+/g, "/").replace(/^\/|\/$/g, "");
 const sameScopes = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 
-function resolveLiteral(s: Snapshot, v: VarSnap | undefined, depth = 0): string | number | null {
+function resolveLiteral(s: Snapshot, v: VarSnap | undefined, modeId?: string, depth = 0): string | number | null {
   if (!v || depth > 8) return null;
-  if (v.value.kind === "literal") return typeof v.value.value === "boolean" ? null : v.value.value;
-  if (v.value.kind === "alias") return resolveLiteral(s, s.variables[v.value.targetId], depth + 1);
+  const val = depth === 0 ? varValueForMode(v, modeId) : v.value;
+  if (val.kind === "literal") return typeof val.value === "boolean" ? null : val.value;
+  if (val.kind === "alias") return resolveLiteral(s, s.variables[val.targetId], undefined, depth + 1);
   return null;
 }
 
@@ -105,6 +107,9 @@ export function diagnose(s: Snapshot): Issue[] {
   const systemId = sysCol?.meta.system ?? s.rootSystem ?? managedThemes[0]?.meta.system ?? "tailwind";
   const sys = getSystem(systemId);
 
+  const primitives = new Map<string, { kind: TokenKind; ref: string }>();
+  const inSystem = new Set<string>(sysCol?.variableIds ?? []);
+
   if (!sysCol) {
     if (managedThemes.length || legacyThemes.length) {
       push({ rule: "system-missing", severity: "error", params: { system: sys?.label ?? systemId }, fix: { type: "install-system", system: systemId } });
@@ -113,7 +118,6 @@ export function diagnose(s: Snapshot): Issue[] {
     push({ rule: "root-mismatch", severity: "warning", params: { system: sysCol.meta.system! }, fix: { type: "set-root-system", system: sysCol.meta.system! } });
   }
 
-  const primitives = new Map<string, { kind: TokenKind; ref: string }>();
   if (sysCol && sys) {
     const byName = new Map<string, VarSnap>();
     for (const id of sysCol.variableIds) {
@@ -165,7 +169,7 @@ export function diagnose(s: Snapshot): Issue[] {
       continue;
     }
     editable.push(c);
-    diagnoseTheme(s, c, sys, primitives, push);
+    diagnoseTheme(s, c, sys, primitives, inSystem, push);
   }
 
   if (editable.length) {
@@ -183,24 +187,39 @@ function diagnoseTheme(
   c: CollectionSnap,
   sys: PrimitiveSystem | null,
   primitives: Map<string, { kind: TokenKind; ref: string }>,
+  inSystem: Set<string>,
   push: (i: NewIssue) => void,
 ) {
   const theme = c.meta.theme ?? "";
   const base = { collectionId: c.id, theme };
+  const vars = c.variableIds.map((id) => s.variables[id]).filter(Boolean);
 
   if (c.name !== themeCollectionName(theme)) {
     push({ ...base, rule: "collection-name", severity: "info", params: { actual: c.name, expected: themeCollectionName(theme) }, fix: { type: "rename-theme", collectionId: c.id, name: theme } });
   }
-  c.modes.slice(1).forEach((m) => push({ ...base, rule: "extra-modes", severity: "warning", destructive: true, params: { theme, mode: m.name }, fix: { type: "remove-mode", collectionId: c.id, modeId: m.modeId } }));
-  if (c.modes[0] && c.modes[0].name !== theme) {
-    push({ ...base, rule: "mode-name", severity: "info", params: { actual: c.modes[0].name, expected: theme }, fix: { type: "rename-mode", collectionId: c.id, modeId: c.modes[0].modeId, name: theme } });
+
+  const managedModes = resolveCollectionModes(c, vars, s, sys, inSystem);
+  const managedModeIds = new Set(managedModes.map((m) => m.modeId));
+
+  for (const m of c.modes) {
+    if (!managedModeIds.has(m.modeId)) {
+      push({ ...base, rule: "extra-modes", severity: "warning", destructive: true, params: { theme, mode: m.name }, fix: { type: "remove-mode", collectionId: c.id, modeId: m.modeId } });
+    }
   }
+
+  for (const { scheme, modeId } of managedModes) {
+    const m = c.modes.find((x) => x.modeId === modeId);
+    const expected = modeLabel(scheme);
+    if (m && m.name !== expected) {
+      push({ ...base, rule: "mode-name", severity: "info", params: { actual: m.name, expected }, fix: { type: "rename-mode", collectionId: c.id, modeId, name: expected } });
+    }
+  }
+
   if (!sys) return;
 
-  const vars = c.variableIds.map((id) => s.variables[id]).filter(Boolean);
   const used = new Set<string>();
   const defRef = (def: TokenDef) => resolveRef(sys, def.kind, def.default)!.ref;
-  const hexOf = new Map<string, string>();
+  const matched: { def: TokenDef; v: VarSnap }[] = [];
 
   for (const def of SCHEMA.tokens) {
     const tok = { ...base, token: def.key };
@@ -220,52 +239,61 @@ function diagnoseTheme(
       continue;
     }
 
-    const relink = (ref: string) => ({ type: "relink" as const, variableId: v!.id, kind: def.kind, ref });
-    const nearest = (val: string | number) => {
-      const parsed = def.kind === "color" ? parseHex(String(val)) : Number(val);
-      if (parsed === null || (typeof parsed === "number" && !Number.isFinite(parsed))) return defRef(def);
-      const hit = nearestPrimitive(sys, def.kind, parsed, deltaE);
-      return hit.ref || defRef(def);
-    };
+    if (!sameScopes(v.scopes, def.scopes)) {
+      push({ ...tok, rule: "wrong-scopes", severity: "info", params: { name: def.figmaName }, fix: { type: "set-scopes", variableId: v.id, scopes: [...def.scopes] } });
+    }
 
-    if (v.value.kind === "none") {
-      push({ ...tok, rule: "empty-value", severity: "error", params: { name: def.figmaName }, fix: relink(defRef(def)) });
-    } else if (v.value.kind === "literal") {
-      const lit = v.value.value;
-      const ref = typeof lit === "boolean" ? defRef(def) : nearest(lit);
-      push({ ...tok, rule: "literal-value", severity: "error", params: { name: def.figmaName, value: String(lit) }, fix: relink(ref) });
-    } else {
-      const target = s.variables[v.value.targetId];
-      const prim = primitives.get(v.value.targetId);
-      if (!target) {
-        push({ ...tok, rule: "broken-alias", severity: "error", params: { name: def.figmaName }, fix: relink(defRef(def)) });
-      } else if (!prim) {
-        const lit = resolveLiteral(s, target);
-        push({ ...tok, rule: "foreign-alias", severity: "warning", params: { name: def.figmaName, target: target.name }, fix: relink(lit === null ? defRef(def) : nearest(lit)) });
-      } else if (prim.kind !== def.kind) {
-        const lit = resolveLiteral(s, target);
-        push({ ...tok, rule: "wrong-scale", severity: "warning", params: { name: def.figmaName, target: target.name }, fix: relink(lit === null ? defRef(def) : nearest(lit)) });
-      } else if (def.kind === "color") {
-        const hex = sys.colors[prim.ref];
-        if (hex) hexOf.set(def.key, hex);
+    matched.push({ def, v });
+  }
+
+  for (const { modeId } of managedModes) {
+    const hexOf = new Map<string, string>();
+    for (const { def, v } of matched) {
+      const tok = { ...base, token: def.key };
+      const val = varValueForMode(v, modeId);
+      const relink = (ref: string) => ({ type: "relink" as const, variableId: v.id, kind: def.kind, ref, modeId });
+      const nearest = (lit: string | number) => {
+        const parsed = def.kind === "color" ? parseHex(String(lit)) : Number(lit);
+        if (parsed === null || (typeof parsed === "number" && !Number.isFinite(parsed))) return defRef(def);
+        const hit = nearestPrimitive(sys, def.kind, parsed, deltaE);
+        return hit.ref || defRef(def);
+      };
+
+      if (val.kind === "none") {
+        push({ ...tok, rule: "empty-value", severity: "error", params: { name: def.figmaName }, fix: relink(defRef(def)) });
+      } else if (val.kind === "literal") {
+        const lit = val.value;
+        const ref = typeof lit === "boolean" ? defRef(def) : nearest(lit);
+        push({ ...tok, rule: "literal-value", severity: "error", params: { name: def.figmaName, value: String(lit) }, fix: relink(ref) });
+      } else {
+        const target = s.variables[val.targetId];
+        const prim = primitives.get(val.targetId);
+        if (!target) {
+          push({ ...tok, rule: "broken-alias", severity: "error", params: { name: def.figmaName }, fix: relink(defRef(def)) });
+        } else if (!prim) {
+          const lit = resolveLiteral(s, target);
+          push({ ...tok, rule: "foreign-alias", severity: "warning", params: { name: def.figmaName, target: target.name }, fix: relink(lit === null ? defRef(def) : nearest(lit)) });
+        } else if (prim.kind !== def.kind) {
+          const lit = resolveLiteral(s, target);
+          push({ ...tok, rule: "wrong-scale", severity: "warning", params: { name: def.figmaName, target: target.name }, fix: relink(lit === null ? defRef(def) : nearest(lit)) });
+        } else if (def.kind === "color") {
+          const hex = sys.colors[prim.ref];
+          if (hex) hexOf.set(def.key, hex);
+        }
       }
     }
 
-    if (!sameScopes(v.scopes, def.scopes)) {
-      push({ ...tok, rule: "wrong-scopes", severity: "info", params: { name: def.figmaName }, fix: { type: "set-scopes", variableId: v.id, scopes: [...def.scopes] } });
+    for (const [bg, fg] of CONTRAST_PAIRS) {
+      const a = hexOf.get(bg), b = hexOf.get(fg);
+      if (!a || !b) continue;
+      const ratio = contrastRatio(a, b);
+      if (ratio < 4.5) push({ ...base, token: fg, rule: "contrast", severity: "warning", params: { bg, fg, ratio } });
     }
   }
 
   for (const v of vars) {
     if (used.has(v.id)) continue;
     push({ ...base, token: v.name, rule: "extra-token", severity: "warning", destructive: true, params: { name: v.name }, fix: { type: "delete-var", variableId: v.id } });
-  }
-
-  for (const [bg, fg] of CONTRAST_PAIRS) {
-    const a = hexOf.get(bg), b = hexOf.get(fg);
-    if (!a || !b) continue;
-    const ratio = contrastRatio(a, b);
-    if (ratio < 4.5) push({ ...base, token: fg, rule: "contrast", severity: "warning", params: { bg, fg, ratio } });
   }
 }
 

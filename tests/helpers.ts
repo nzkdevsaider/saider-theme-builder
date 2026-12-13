@@ -21,14 +21,16 @@ export function healthySnapshot(themes: string[] = ["ocean"]): Snapshot {
 
   const collections = [sysCol];
   themes.forEach((t, i) => {
+    const modeId = `m:${t}`;
     const c: CollectionSnap = {
-      id: `c:${t}`, name: `Theme / ${t}`, modes: [{ modeId: `m:${t}`, name: t }],
-      meta: { kind: "theme", theme: t, system: "tailwind", schemaVersion: SCHEMA_VERSION, isDefault: i === 0 }, variableIds: [],
+      id: `c:${t}`, name: `Theme / ${t}`, modes: [{ modeId, name: "Light" }],
+      meta: { kind: "theme", theme: t, system: "tailwind", schemaVersion: SCHEMA_VERSION, isDefault: i === 0, modes: { light: modeId } }, variableIds: [],
     };
     for (const def of SCHEMA.tokens) {
       const ref = resolveRef(sys, def.kind, def.default)!.ref;
+      const val = { kind: "alias" as const, targetId: pid(def.kind, ref) };
       add({ id: `v:${t}:${def.key}`, name: def.figmaName, collectionId: c.id, type: def.kind === "color" ? "COLOR" : "FLOAT",
-        scopes: [...def.scopes], value: { kind: "alias", targetId: pid(def.kind, ref) } }, c);
+        scopes: [...def.scopes], value: val }, c);
     }
     collections.push(c);
   });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planImport, overrideRow } from "../src/core/parser";
+import { planImport, overrideRow, setPlanScheme } from "../src/core/parser";
 
 const row = (plan: ReturnType<typeof planImport>, key: string) => plan.rows.find((r) => r.key === key)!;
 
@@ -30,6 +30,38 @@ describe("planImport · validation", () => {
   it("silently ignores retired keys and reports unknown ones", () => {
     const p = planImport({ name: "x", "color-scheme": "dark", depth: 1, foo: "bar" }, "tailwind");
     expect(p.unknownKeys).toEqual(["foo"]);
+    expect(p.schemes).toEqual(["dark"]);
+  });
+  it("infers color-scheme from base-100 when omitted and supports setPlanScheme", () => {
+    const darkInferred = planImport({ name: "night", "base-100": "slate-950" }, "tailwind");
+    expect(darkInferred.schemes).toEqual(["dark"]);
+    const toggled = setPlanScheme(darkInferred, "light");
+    expect(toggled.schemes).toEqual(["light"]);
+    expect(toggled.modes.light).toBeDefined();
+    expect(toggled.modes.dark).toBeUndefined();
+  });
+  it("parses dual-mode JSON with modes.light and modes.dark and overrides per mode", () => {
+    const p = planImport({
+      $saider: 1,
+      name: "ocean",
+      system: "tailwind",
+      modes: {
+        light: { "base-100": "white", primary: "sky-600" },
+        dark: { "base-100": "slate-950", primary: "nope-1" },
+      },
+    }, "tailwind");
+    expect(p.schemes).toEqual(["light", "dark"]);
+    expect(p.ok).toBe(false);
+    expect(p.modes.light?.find((r) => r.key === "primary")?.ref).toBe("sky-600");
+    expect(p.modes.dark?.find((r) => r.key === "primary")?.status).toBe("unresolved");
+
+    const fixed = overrideRow(p, "primary", "sky-400", "dark");
+    expect(fixed.ok).toBe(true);
+    expect(fixed.modes.dark?.find((r) => r.key === "primary")).toMatchObject({ status: "manual", ref: "sky-400" });
+  });
+  it("rejects invalid modes object", () => {
+    expect(planImport({ name: "x", modes: {} }, "tailwind").ok).toBe(false);
+    expect(planImport({ name: "x", modes: { sepia: {} } }, "tailwind").ok).toBe(false);
   });
 });
 

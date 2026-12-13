@@ -27,14 +27,15 @@ describe("readThemes", () => {
 
 describe("exporter", () => {
   const theme = readThemes(healthySnapshot())[0];
-  it("Saider JSON: references, never hex, in Schema order", () => {
+  it("Saider JSON: references, never hex, in Schema order with explicit color-scheme", () => {
     const json = JSON.parse(toSaiderJson(theme, "tailwind"));
     expect(json.$saider).toBe(1);
     expect(json.name).toBe("ocean");
     expect(json.system).toBe("tailwind");
+    expect(json["color-scheme"]).toBe("light");
     expect(json.primary).toBe("blue-600");
     expect(json["radius-field"]).toBe("default");
-    expect(Object.keys(json).slice(3, 5)).toEqual(["base-100", "base-200"]);
+    expect(Object.keys(json).slice(4, 6)).toEqual(["base-100", "base-200"]);
     expect(JSON.stringify(json)).not.toMatch(/#[0-9a-f]{6}/i);
   });
   it("CSS: variables per data-theme with resolved values and computed color-scheme", () => {
@@ -45,5 +46,25 @@ describe("exporter", () => {
     expect(css).toContain("--radius-field: 0.25rem;");
     expect(css).toContain("--border: 1px;");
     expect(css).toContain("color-scheme: light;");
+  });
+  it("dual-mode theme: exports modes.light/dark JSON and [data-mode=\"dark\"] CSS", () => {
+    const dual = {
+      ...theme,
+      schemes: ["light", "dark"] as ("light" | "dark")[],
+      modes: {
+        light: theme.values,
+        dark: { ...theme.values, "base-100": { ref: "slate-950", value: "#020617" }, primary: { ref: "sky-400", value: "#38bdf8" } },
+      },
+    };
+    const json = JSON.parse(toSaiderJson(dual, "tailwind"));
+    expect(json.modes.light.primary).toBe("blue-600");
+    expect(json.modes.dark.primary).toBe("sky-400");
+    expect(json.modes.dark["base-100"]).toBe("slate-950");
+
+    const css = toCss([dual]);
+    expect(css).toContain(":root,\n[data-theme=\"ocean\"]");
+    expect(css).toContain(':root[data-mode="dark"],\n[data-theme="ocean"][data-mode="dark"]');
+    expect(css).toContain("color-scheme: dark;");
+    expect(css).toContain("--color-base-100: #020617;");
   });
 });
